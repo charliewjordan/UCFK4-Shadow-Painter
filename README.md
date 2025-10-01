@@ -1,4 +1,5 @@
------- PIXEL FIGHT -------
+--------- PIXEL FIGHT ---------
+
 -- GAME SUMMARY --
 The aim of the game is to cover more of the grid in your colour than your opponent.
 
