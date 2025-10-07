@@ -9,11 +9,12 @@ CFLAGS  = -mmcu=atmega32u2 -Os -Wall -Wstrict-prototypes -Wextra -g \
           -DF_CPU=8000000UL \
           -I. -I../../utils -I../../fonts -I../../drivers -I../../drivers/avr
 
-# Objects (only what we use)
+# Objects
 OBJ = \
     game.o \
     system.o \
     navswitch.o \
+    button.o \
     ledmat.o \
     pio.o
 
@@ -28,6 +29,9 @@ system.o: ../../drivers/avr/system.c ../../drivers/avr/system.h
 	$(CC) -c $(CFLAGS) $< -o $@
 
 navswitch.o: ../../drivers/navswitch.c ../../drivers/navswitch.h
+	$(CC) -c $(CFLAGS) $< -o $@
+
+button.o: ../../drivers/button.c ../../drivers/button.h
 	$(CC) -c $(CFLAGS) $< -o $@
 
 ledmat.o: ../../drivers/ledmat.c ../../drivers/ledmat.h
