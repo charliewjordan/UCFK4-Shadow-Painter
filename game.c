@@ -43,16 +43,24 @@ static void start_reveal(bool on, bool tie)
 /*Edge-triggered navswitch to stop excesivly rapid movement*/
 static void handle_inputs_play(void)
 {
-    if (navswitch_push_event_p(NAVSWITCH_NORTH)) player_claim_and_move(0, -1);
-    if (navswitch_push_event_p(NAVSWITCH_SOUTH)) player_claim_and_move(0, +1);
-    if (navswitch_push_event_p(NAVSWITCH_WEST))  player_claim_and_move(-1, 0);
-    if (navswitch_push_event_p(NAVSWITCH_EAST))  player_claim_and_move(+1, 0);
+    /* player 1 Funkit */
+    if (navswitch_push_event_p(NAVSWITCH_NORTH)) player_claim_and_move0(0, 0, -1);
+    if (navswitch_push_event_p(NAVSWITCH_SOUTH)) player_claim_and_move(0, 0, +1);
+    if (navswitch_push_event_p(NAVSWITCH_WEST))  player_claim_and_move(0, -1, 0);
+    if (navswitch_push_event_p(NAVSWITCH_EAST))  player_claim_and_move(0, +1, 0);
+
+    /* player 2 Funkit */
+    if (navswitch2_push_event_p(NAVSWITCH_NORTH)) player_claim_and_move0(1, 0, -1);
+    if (navswitch2_push_event_p(NAVSWITCH_SOUTH)) player_claim_and_move(1, 0, +1);
+    if (navswitch2_push_event_p(NAVSWITCH_WEST))  player_claim_and_move(1, -1, 0);
+    if (navswitch2_push_event_p(NAVSWITCH_EAST))  player_claim_and_move(1, +1, 0);
 }
 
 int main(void)
 {
     system_init();
-    navswitch_init();
+    navswitch_init(); //Funkit 1
+    navswitch2_init(); //Funkit 2
     button_init();
     display_init();
 
@@ -77,9 +85,16 @@ int main(void)
         _delay_us(50);
 
         navswitch_update();
+        navswitch2_update();
         button_update();
+        
+        if (mode == MODE_REVEAL) {
+            if (button_push_event_p(0) && button_push_event_p(1)) {
+                start_countdown();
+                continue;
+            }
+        }
 
-        if (button_push_event_p(0)) { start_countdown(); continue; }
 
         if (mode == MODE_COUNTDOWN) {
             if (elapsed() >= COUNTDOWN_MS) start_play();
@@ -88,9 +103,17 @@ int main(void)
             if (elapsed() >= GAME_MS) start_drumroll();
         } else if (mode == MODE_DRUMROLL) {
             if (elapsed() >= DRUMROLL_MS) {
-                uint8_t on = field_count_on();
-                if (on * 2u == TOTAL_TILES) start_reveal(false, true);
-                else                        start_reveal((on * 2u > TOTAL_TILES), false);
+                uint8_t p1 = field_count_player(1);
+                uint8_t p2 = field_count_player(2);
+
+                if (p1 == p2) {
+                    start_reveal(false, true); //tie
+                } else if (p1 > p2) {
+                    start_reveal(true, false); // P1 wins
+                } else {
+                    start_reveal(false, false); // P2 wins
+                }
+        
             }
         } /* MODE_REVEAL: wait for button */
 

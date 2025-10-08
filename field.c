@@ -11,14 +11,14 @@ void field_clear(void)
             cells[x][y] = 0;
 }
 
-void field_set(uint8_t x, uint8_t y, bool on)
+void field_set(uint8_t x, uint8_t y, uint8_t id)
 {
-    if (x < W && y < H) cells[x][y] = on ? 1u : 0u;
+    if (x < W && y < H) cells[x][y] = id;
 }
 
 bool field_get(uint8_t x, uint8_t y)
 {
-    return (x < W && y < H) ? (cells[x][y] != 0) : false;
+    return (x < W && y < H) ? cells[x][y] : 0;
 }
 
 uint8_t field_count_on(void)
@@ -48,3 +48,16 @@ uint8_t field_checkerboard_column(uint8_t col)
     return pat;
 }
 
+uint8_t field_count_player(uint8_t id)
+{
+    uint8_t count = 0;
+    for (uint8_t x = 0; x < W; x++) {
+        for (uint8_t y = 0; y < H; y++) {
+            if (cells[x][y == id]) {
+                count++;
+            }
+        }
+
+    }
+    return count;
+}
