@@ -37,6 +37,9 @@ navswitch.o: ../../drivers/navswitch.c ../../drivers/navswitch.h
 button.o: ../../drivers/button.c ../../drivers/button.h
 	$(CC) -c $(CFLAGS) $< -o $@
 
+display.o: ../../drivers.c../../drivers/avr/system.h../../display.h../../drivers/ledmat.h
+	$(CC) -c $(CFLAGS) $< -o $@
+
 ledmat.o: ../../drivers/ledmat.c ../../drivers/ledmat.h
 	$(CC) -c $(CFLAGS) $< -o $@
 
