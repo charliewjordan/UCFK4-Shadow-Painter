@@ -109,9 +109,9 @@ int main(void)
                 if (p1 == p2) {
                     start_reveal(false, true); //tie
                 } else if (p1 > p2) {
-                    start_reveal(true, false); // P1 wins
+                    start_reveal(true, false); // Player 1 wins
                 } else {
-                    start_reveal(false, false); // P2 wins
+                    start_reveal(false, false); // Player 2 wins 
                 }
         
             }
