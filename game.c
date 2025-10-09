@@ -1,3 +1,8 @@
+/*File: Game.c*/
+/* Authers: Naya Ghazzoul and Charles Jordan */
+/* Date: 9th October 2025 */
+/* Descr: Main file */ 
+
 #include "config.h"
 #include "system.h"
 #include "navswitch.h"
@@ -19,11 +24,11 @@ static bool reveal_hold_on = false;
 static bool reveal_tie     = false;
 
 static uint8_t phase6 = 0;
-static uint8_t blank_Count = 50;
+static uint8_t blank_count = 50;
 
-static inline uint32_t elapsed(void) 
-{ 
-    return ticks - mode_start_ms; 
+static inline uint32_t elapsed(void)
+{
+    return ticks - mode_start_ms;
 }
 
 static void start_countdown(void)
@@ -51,14 +56,14 @@ static void start_drumroll(void)
 
 static void start_reveal(bool on, bool tie)
 {
-    phase6 = 0; 
-    mode = MODE_REVEAL; 
-    reveal_hold_on = on; 
+    phase6 = 0;
+    mode = MODE_REVEAL;
+    reveal_hold_on = on;
     reveal_tie = tie;
 }
 
 static void handle_inputs_play(void)
-{
+{   
     if (navswitch_push_event_p(NAVSWITCH_NORTH)) {
         player_claim_and_move(0, -1);
     }
@@ -71,12 +76,13 @@ static void handle_inputs_play(void)
     if (navswitch_push_event_p(NAVSWITCH_EAST)) {
         player_claim_and_move(+1, 0);
     }
+
 }
 
 int main(void)
 {
     system_init();
-    navswitch_init();
+    navswitch_init(); 
     button_init();
     display_init();
 
@@ -86,6 +92,7 @@ int main(void)
     for (;;) {
         _delay_ms(1);
         ticks++;
+            /* Render exactly one column per tick. */
         if (phase6 < 5) {
             if (mode == MODE_PLAY) {
                 display_draw_play_col(phase6, ticks, BLINK_MS);
@@ -101,21 +108,19 @@ int main(void)
         }
 
         display_blank_all();
-        _delay_us(static uint8_t blank_Count);
+        _delay_us(static uint8_t blank_count);
 
         navswitch_update();
         button_update();
-
+        
         if (button_push_event_p(0)) { 
             start_countdown(); 
             continue; 
         }
-
         if (mode == MODE_COUNTDOWN) {
             if (elapsed() >= COUNTDOWN_MS) {
                 start_play();
             }
-            
         } else if (mode == MODE_PLAY) {
             handle_inputs_play();
             if (elapsed() >= GAME_MS) {
@@ -130,8 +135,7 @@ int main(void)
                     start_reveal((on * 2u > TOTAL_TILES), false);
                 }
             }
-        }
-
+        } 
         phase6 = 0;
     }
 }
