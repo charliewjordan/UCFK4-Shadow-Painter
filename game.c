@@ -49,18 +49,12 @@ static void handle_inputs_play(void)
     if (navswitch_push_event_p(NAVSWITCH_WEST))  player_claim_and_move(0, -1, 0);
     if (navswitch_push_event_p(NAVSWITCH_EAST))  player_claim_and_move(0, +1, 0);
 
-    /* player 2 Funkit */
-    if (navswitch2_push_event_p(NAVSWITCH_NORTH)) player_claim_and_move0(1, 0, -1);
-    if (navswitch2_push_event_p(NAVSWITCH_SOUTH)) player_claim_and_move(1, 0, +1);
-    if (navswitch2_push_event_p(NAVSWITCH_WEST))  player_claim_and_move(1, -1, 0);
-    if (navswitch2_push_event_p(NAVSWITCH_EAST))  player_claim_and_move(1, +1, 0);
 }
 
 int main(void)
 {
     system_init();
     navswitch_init(); //Funkit 1
-    navswitch2_init(); //Funkit 2
     button_init();
     display_init();
 
