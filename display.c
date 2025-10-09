@@ -1,4 +1,4 @@
-/*File: display */
+/*File: display  */
 /* Authers: Naya Ghazzoul and Charles Jordan */
 /* Date: 9th October 2025 */
 /* Description: Displays the countdown and the winner*/ 
