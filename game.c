@@ -76,7 +76,6 @@ static void handle_inputs_play(void)
     if (navswitch_push_event_p(NAVSWITCH_EAST)) {
         player_claim_and_move(+1, 0);
     }
-
 }
 
 int main(void)
