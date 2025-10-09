@@ -9,7 +9,6 @@
 #define H 7u
 #define TOTAL_TILES (W*H)
 
-/*Millisecond timings for game pacing*/
 #define BLINK_MS        120u
 #define COUNTDOWN_MS   4000u
 #define GAME_MS       45000u
