@@ -3,7 +3,6 @@
 /* Date: 9th October 2025 */
 /* Description: Displays the countdown and the winner*/ 
 
-
 #ifndef DISPLAY_H
 #define DISPLAY_H
 #include <stdint.h>
@@ -22,4 +21,3 @@ void display_draw_drumroll_col(uint8_t col, uint32_t elapsed_ms, uint32_t blink_
 void display_draw_reveal_col(uint8_t col, bool hold_on, bool tie);
 
 #endif
-

@@ -1,9 +1,7 @@
 /*File: display  */
 /* Authers: Naya Ghazzoul and Charles Jordan */
 /* Date: 9th October 2025 */
-/* Description: Displays the countdown and the winner*/ 
-
-
+/* Description: Displays the countdown and the winner*/
 
 #include "display.h"
 #include "config.h"
@@ -27,21 +25,27 @@ static inline const uint8_t* glyph_for_char(char c)
     }
 }
 
-void display_init(void) { ledmat_init(); }
+void display_init(void) 
+{ 
+    ledmat_init(); 
+}
 
 void display_column(uint8_t pattern, uint8_t col)
 {
-    if (col < W) ledmat_display_column(pattern, col);
+    if (col < W){
+        ledmat_display_column(pattern, col);
+    }
 }
 
 /*Makes sure display lines are idle between frames so the navswitch read wont inject faint columns*/
 void display_blank_all(void)
 {
-    for (uint8_t c = 0; c < W; c++)
+    for (uint8_t c = 0; c < W; c++) {
         ledmat_display_column(0, c);
+    }
 }
 
-/*Render tiles for this column and XOR-blink the player over them if player is in the column*/
+/*Render tiles for this column and XOR-blink the player over them if player is in the collum*/
 void display_draw_play_col(uint8_t col, uint32_t ticks, uint32_t blink_ms)
 {
     uint8_t pat = field_build_column(col);
@@ -50,8 +54,11 @@ void display_draw_play_col(uint8_t col, uint32_t ticks, uint32_t blink_ms)
         uint8_t blink = (uint8_t)((ticks / blink_ms) & 1u);
         uint8_t tile_on = field_get(me.x, me.y) ? 1u : 0u;
         uint8_t pix_on  = (uint8_t)(tile_on ^ blink);
-        if (pix_on) pat |=  (1u << me.y);
-        else        pat &= ~(1u << me.y);
+        if (pix_on) {
+            pat |=  (1u << me.y);
+        } else {
+            pat &= ~(1u << me.y);
+        } 
     }
     display_column(pat, col);
 }
@@ -65,7 +72,6 @@ void display_draw_countdown_col(uint8_t col, uint32_t elapsed_ms)
     display_column(g ? g[col] : 0, col);
 }
 
-
 void display_draw_drumroll_col(uint8_t col, uint32_t elapsed_ms, uint32_t blink_ms)
 {
     uint8_t on = (uint8_t)((elapsed_ms / blink_ms) & 1u) ? 0x7F : 0x00;
@@ -74,7 +80,10 @@ void display_draw_drumroll_col(uint8_t col, uint32_t elapsed_ms, uint32_t blink_
 
 void display_draw_reveal_col(uint8_t col, bool hold_on, bool tie)
 {
-    if (tie) display_column(field_checkerboard_column(col), col);
-    else     display_column(hold_on ? 0x7F : 0x00, col);
+    if (tie) {
+        display_column(field_checkerboard_column(col), col);
+    } else {
+        display_column(hold_on ? 0x7F : 0x00, col);
+    } 
 }
 

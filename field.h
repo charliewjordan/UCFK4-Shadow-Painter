@@ -17,7 +17,7 @@ uint8_t  field_count_on(void);
 
 uint8_t  field_build_column(uint8_t col);
 uint8_t  field_checkerboard_column(uint8_t col);
-uint8_t field_count_player(uint8_t id);
 
 #endif
+
 
