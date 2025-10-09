@@ -1,3 +1,11 @@
+# File: Makefile
+# Auther: Naya Ghazzoul and Charles Jordan 
+# Date: 9th October 2025
+# Descr: Makefile for game 
+
+
+
+
 CC      = avr-gcc
 OBJCOPY = avr-objcopy
 SIZE    = avr-size
@@ -39,6 +47,8 @@ button.o: ../../drivers/button.c ../../drivers/button.h
 
 display.o: ../../drivers.c../../drivers/avr/system.h../../display.h../../drivers/ledmat.h
 	$(CC) -c $(CFLAGS) $< -o $@
+
+
 
 ledmat.o: ../../drivers/ledmat.c ../../drivers/ledmat.h
 	$(CC) -c $(CFLAGS) $< -o $@
