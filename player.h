@@ -1,7 +1,7 @@
 /*File: Player.h */
 /* Authers: Naya Ghazzoul and Charles Jordan */
 /* Date: 9th October 2025 */
-/* Description: Player movement*/ 
+/* Descr: Player movement*/ 
 
 #ifndef PLAYER_H
 #define PLAYER_H

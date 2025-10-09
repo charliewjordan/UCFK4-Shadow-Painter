@@ -1,7 +1,7 @@
 /*File: field */
 /* Authers: Naya Ghazzoul and Charles Jordan */
 /* Date: 9th October 2025 */
-/* Description: Handles the pixels during the game*/ 
+/* Descr: Handles the pixels during the game*/ 
 
 #ifndef FIELD_H
 #define FIELD_H

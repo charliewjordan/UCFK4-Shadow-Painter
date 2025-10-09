@@ -1,3 +1,8 @@
+/*File: Configuration.h */
+/* Authers: Naya Ghazzoul and Charles Jordan */
+/* Date: 9th October 2025 */
+/* Descr: Files to Use*/ 
+
 #ifndef CONFIG_H
 #define CONFIG_H
 
