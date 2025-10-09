@@ -1,61 +1,59 @@
 # File: Makefile
 # Auther: Naya Ghazzoul and Charles Jordan 
 # Date: 9th October 2025
-# Description: Makefile for game 
+# Descr: Makefile for game 
 
 CC      = avr-gcc
+CFLAGS = -mmcu=atmega32u2 -Os -Wall -Wstrict-prototypes -Wextra -g -I. -I../../utils -I../../fonts -I../../drivers -I../../drivers/avr
 OBJCOPY = avr-objcopy
 SIZE    = avr-size
 DEL     = rm
 
-CFLAGS  = -mmcu=atmega32u2 -Os -Wall -Wstrict-prototypes -Wextra -g \
-          -DF_CPU=8000000UL \
-          -I. -I../../utils -I../../fonts -I../../drivers -I../../drivers/avr
-
-# App sources in this folder:
-APP_SRCS = game.c display.c field.c player.c
-APP_OBJS = $(APP_SRCS:.c=.o)
-
-# Driver sources from the repo:
-DRV_OBJS = \
-    system.o \
-    navswitch.o \
-    button.o \
-    ledmat.o \
-    pio.o
-
-OBJ = $(APP_OBJS) $(DRV_OBJS)
-
+# Default target.
 all: game.out
 
-# Pattern rule for local .c files
-%.o: %.c
+
+# Compile: create object files from C source files.
+game.o: game.c ../../drivers/avr/system.h ../../drivers/navswitch.h ../../drivers/button.h display.h player.h field.h
 	$(CC) -c $(CFLAGS) $< -o $@
 
-# Driver compiles
 system.o: ../../drivers/avr/system.c ../../drivers/avr/system.h
 	$(CC) -c $(CFLAGS) $< -o $@
 
-navswitch.o: ../../drivers/navswitch.c ../../drivers/navswitch.h
+navswitch.o: ../../drivers/navswitch.c ../../drivers/avr/delay.h ../../drivers/avr/pio.h ../../drivers/avr/system.h ../../drivers/navswitch.h
 	$(CC) -c $(CFLAGS) $< -o $@
 
-button.o: ../../drivers/button.c ../../drivers/button.h
+button.o: ../../drivers/button.c ../../drivers/avr/pio.h ../../drivers/avr/system.h ../../drivers/button.h
 	$(CC) -c $(CFLAGS) $< -o $@
 
-ledmat.o: ../../drivers/ledmat.c ../../drivers/ledmat.h
+ledmat.o: ../../drivers/ledmat.c ../../drivers/avr/pio.h ../../drivers/avr/system.h ../../drivers/ledmat.h
 	$(CC) -c $(CFLAGS) $< -o $@
 
-pio.o: ../../drivers/avr/pio.c ../../drivers/avr/pio.h
+pio.o: ../../drivers/avr/pio.c ../../drivers/avr/pio.h ../../drivers/avr/system.h
 	$(CC) -c $(CFLAGS) $< -o $@
 
-game.out: $(OBJ)
-	$(CC) $(CFLAGS) $(OBJ) -o $@ -lm
+display.o: display.c display.h ../../drivers/ledmat.h 
+	$(CC) -c $(CFLAGS) $< -o $@
+
+player.o: player.c player.h
+	$(CC) -c $(CFLAGS) $< -o $@
+
+field.o: field.c field.h
+	$(CC) -c $(CFLAGS) $< -o $@
+
+
+# Link: create ELF output file from object files.
+game.out: game.o system.o navswitch.o button.o ledmat.o pio.o display.o player.o field.o
+	$(CC) $(CFLAGS) $^ -o $@ -lm
 	$(SIZE) $@
 
+
+# Target: clean project.
 .PHONY: clean
 clean:
 	-$(DEL) *.o *.out *.hex
 
+# Target: program project.
 .PHONY: program
 program: game.out
 	$(OBJCOPY) -O ihex game.out game.hex

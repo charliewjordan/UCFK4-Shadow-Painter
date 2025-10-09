@@ -6,10 +6,6 @@
 #ifndef CONFIG_H
 #define CONFIG_H
 
-#ifndef F_CPU
-#define F_CPU 8000000UL
-#endif
-
 #define W 5u
 #define H 7u
 #define TOTAL_TILES (W*H)

@@ -21,3 +21,4 @@ void display_draw_drumroll_col(uint8_t col, uint32_t elapsed_ms, uint32_t blink_
 void display_draw_reveal_col(uint8_t col, bool hold_on, bool tie);
 
 #endif
+

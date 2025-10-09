@@ -107,7 +107,7 @@ int main(void)
         }
 
         display_blank_all();
-        _delay_us(static uint8_t blank_count);
+        _delay_us(blank_count);
 
         navswitch_update();
         button_update();
