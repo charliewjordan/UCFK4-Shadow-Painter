@@ -1,7 +1,7 @@
 # File: Makefile
 # Auther: Naya Ghazzoul and Charles Jordan 
 # Date: 9th October 2025
-# Descr: Makefile for game 
+# Description: Makefile for game 
 
 
 

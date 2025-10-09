@@ -1,3 +1,9 @@
+/*File: field */
+/* Authers: Naya Ghazzoul and Charles Jordan */
+/* Date: 9th October 2025 */
+/* Description: Handles the pixels during the game*/ 
+
+
 #include "field.h"
 
 static uint8_t cells[W][H];  /* 1=ON, 0=OFF */

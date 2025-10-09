@@ -1,3 +1,8 @@
+/*File: Player */
+/* Authers: Naya Ghazzoul and Charles Jordan */
+/* Date: 9th October 2025 */
+/* Description: Player movement */ 
+
 #include "player.h"
 #include "config.h"
 #include "field.h"

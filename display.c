@@ -1,3 +1,10 @@
+/*File: display */
+/* Authers: Naya Ghazzoul and Charles Jordan */
+/* Date: 9th October 2025 */
+/* Description: Displays the countdown and the winner*/ 
+
+
+
 #include "display.h"
 #include "config.h"
 #include "ledmat.h"
@@ -34,7 +41,7 @@ void display_blank_all(void)
         ledmat_display_column(0, c);
 }
 
-/*Render tiles for this column and XOR-blink the player over them if player is in the collum*/
+/*Render tiles for this column and XOR-blink the player over them if player is in the column*/
 void display_draw_play_col(uint8_t col, uint32_t ticks, uint32_t blink_ms)
 {
     uint8_t pat = field_build_column(col);
@@ -57,6 +64,7 @@ void display_draw_countdown_col(uint8_t col, uint32_t elapsed_ms)
     const uint8_t* g = glyph_for_char(face);
     display_column(g ? g[col] : 0, col);
 }
+
 
 void display_draw_drumroll_col(uint8_t col, uint32_t elapsed_ms, uint32_t blink_ms)
 {
