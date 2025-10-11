@@ -1,7 +1,7 @@
-/*File: display  */
+/* File: display  */
 /* Authers: Naya Ghazzoul and Charles Jordan */
-/* Date: 9th October 2025 */
-/* Descr: Displays the countdown and the winner*/
+/* Date: 12th October 2025 */
+/* Descr: Draws to the LED matrix. Shows the countdown, gameplay, drumroll, and result screen */
 
 #include "display.h"
 #include "config.h"
@@ -30,14 +30,15 @@ void display_init(void)
     ledmat_init(); 
 }
 
+/* Writes one column */
 void display_column(uint8_t pattern, uint8_t col)
 {
-    if (col < W){
+    if (col < W) {
         ledmat_display_column(pattern, col);
     }
 }
 
-/*Makes sure display lines are idle between frames so the navswitch read wont inject faint columns*/
+/* Turns all columns off (used before sampling inputs to stop ghosting) */
 void display_blank_all(void)
 {
     for (uint8_t c = 0; c < W; c++) {
@@ -45,7 +46,7 @@ void display_blank_all(void)
     }
 }
 
-/*Render tiles for this column and XOR-blink the player over them if player is in the collum*/
+/* Renders one column for play (tiles and blinking player) */
 void display_draw_play_col(uint8_t col, uint32_t ticks, uint32_t blink_ms)
 {
     uint8_t pat = field_build_column(col);
@@ -63,6 +64,7 @@ void display_draw_play_col(uint8_t col, uint32_t ticks, uint32_t blink_ms)
     display_column(pat, col);
 }
 
+/* Renders one column for countdown (3, 2, 1, Go by elapsed ms) */
 void display_draw_countdown_col(uint8_t col, uint32_t elapsed_ms)
 {
     char face = (elapsed_ms < 1000u) ? '3'

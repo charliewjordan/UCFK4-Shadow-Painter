@@ -1,15 +1,17 @@
-/*File: Configuration.h */
+/* File: Configuration.h */
 /* Authers: Naya Ghazzoul and Charles Jordan */
-/* Date: 9th October 2025 */
-/* Descr: Files to Use*/ 
+/* Date: 12th October 2025 */
+/* Descr: Central configuration: CPU clock, matrix geometry, and all timing constants */ 
 
 #ifndef CONFIG_H
 #define CONFIG_H
 
+/* LED matrix geometry (columns x rows) */
 #define W 5u
 #define H 7u
 #define TOTAL_TILES (W*H)
 
+/* Timings (milliseconds) */
 #define BLINK_MS        120u
 #define COUNTDOWN_MS   4000u
 #define GAME_MS       45000u

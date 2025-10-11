@@ -1,7 +1,7 @@
 /*File: Game.c*/
 /* Authers: Naya Ghazzoul and Charles Jordan */
 /* Date: 9th October 2025 */
-/* Descr: Main file */ 
+/* Descr: Runs the game: handles phases (countdown, play and finish), reads inputs, and updates the display each tick */ 
 
 #include "config.h"
 #include "system.h"
@@ -18,22 +18,26 @@ typedef enum { MODE_COUNTDOWN, MODE_PLAY, MODE_DRUMROLL, MODE_REVEAL } mode_t;
 
 static volatile uint32_t ticks = 0;
 static uint32_t mode_start_ms = 0;
+static uint8_t blank_count = 50;
 static mode_t   mode = MODE_COUNTDOWN;
 
 static bool reveal_hold_on = false;
 static bool reveal_tie     = false;
 
+/* 6-step frame scheduler for display and input 
+    0-4: draw one column per tick  
+    5: safety tick: blank all columns, wait blank_count time then read inputs */
 static uint8_t phase6 = 0;
-static uint8_t blank_count = 50;
 
 static inline uint32_t elapsed(void)
 {
     return ticks - mode_start_ms;
 }
 
+/* Starts countdown, clears field, centers player */
 static void start_countdown(void)
 {
-    field_init_blank();
+    field_clear();
     player_init_center();
     phase6 = 0;
     mode = MODE_COUNTDOWN;
@@ -62,6 +66,7 @@ static void start_reveal(bool on, bool tie)
     reveal_tie = tie;
 }
 
+/* Applies one step per press movement, no rapid movement by holding down direction */
 static void handle_inputs_play(void)
 {   
     if (navswitch_push_event_p(NAVSWITCH_NORTH)) {
@@ -88,7 +93,7 @@ int main(void)
     ticks = 0;
     start_countdown();
 
-    for (;;) {
+    while (true) {
         _delay_ms(1);
         ticks++;
             /* Render exactly one column per tick. */

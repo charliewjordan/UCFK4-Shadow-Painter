@@ -1,7 +1,7 @@
-/*File: Player */
+/* File: Player */
 /* Authers: Naya Ghazzoul and Charles Jordan */
-/* Date: 9th October 2025 */
-/* Description: Player movement*/ 
+/* Date: 12th October 2025 */
+/* Description: Tracks the players position and movement, and paints the tile they leave */ 
 
 #include "player.h"
 #include "config.h"
@@ -15,11 +15,13 @@ void player_init_center(void)
     p.y = 3; 
 }
 
+/* Returns current player position */
 player_t player_get(void) 
 { 
     return p; 
 }
 
+/* Paints current tile, then moves by (dx,dy) clamped to bounds */
 void player_claim_and_move(int dx, int dy)
 {
     field_set(p.x, p.y, 1);
@@ -28,21 +30,16 @@ void player_claim_and_move(int dx, int dy)
     if (nx < 0){
         nx = 0;
     }
-
     if (nx > (int)(W - 1)) {
         nx = (int)(W - 1);
-
     }
-    
     if (ny < 0) {
         ny = 0; 
     }
-    
     if (ny > (int)(H - 1)) {
         ny = (int)(H - 1);
     } 
-    
-    p.x = (uint8_t)nx; 
-    p.y = (uint8_t)ny;
+    p.x = (uint8_t)nx; // after clamping
+    p.y = (uint8_t)ny; // after clamping
 }
 
