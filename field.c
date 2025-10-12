@@ -73,4 +73,3 @@ uint8_t field_checkerboard_column(uint8_t col)
     }
     return pat;
 }
-
