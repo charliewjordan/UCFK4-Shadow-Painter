@@ -13,7 +13,7 @@ DEL     = rm
 all: game.out
 
 # Compile: create object files from C source files.
-game.o: game.c ../../drivers/avr/system.h ../../drivers/navswitch.h ../../drivers/button.h ../../utils/pacer.h ../../drivers/avr/ir_uart.h   display.h player.h field.h irlink.h
+game.o: game.c ../../drivers/avr/system.h ../../drivers/navswitch.h ../../drivers/button.h ../../utils/pacer.h ../../drivers/avr/ir_uart.h ../../fonts/font5x7_1.h ../../utils/font.h  display.h player.h field.h irlink.h
 	$(CC) -c $(CFLAGS) $< -o $@
 
 system.o: ../../drivers/avr/system.c ../../drivers/avr/system.h
@@ -52,6 +52,10 @@ pacer.o: ../../utils/pacer.c ../../drivers/avr/system.h ../../drivers/avr/timer.
 timer.o: ../../drivers/avr/timer.c ../../drivers/avr/system.h ../../drivers/avr/timer.h
 	$(CC) -c $(CFLAGS) $< -o $@
 
+font.o: ../../utils/font.c ../../drivers/avr/system.h ../../utils/font.h
+	$(CC) -c $(CFLAGS) $< -o $@
+
+
 display.o: display.c display.h ../../drivers/ledmat.h 
 	$(CC) -c $(CFLAGS) $< -o $@
 
@@ -65,7 +69,7 @@ irlink.o: irlink.c irlink.h
 	$(CC) -c $(CFLAGS) $< -o $@
 
 # Link: create ELF output file from object files.
-game.out: game.o system.o navswitch.o button.o ledmat.o pio.o display.o player.o field.o irlink.o ir.o ir_uart.o usart1.o timer0.o prescale.o pacer.o timer.o
+game.out: game.o system.o navswitch.o button.o ledmat.o pio.o display.o player.o field.o irlink.o ir.o ir_uart.o usart1.o timer0.o prescale.o pacer.o timer.o font.o
 	$(CC) $(CFLAGS) $^ -o $@ -lm
 	$(SIZE) $@
 

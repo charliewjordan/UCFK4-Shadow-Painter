@@ -8,26 +8,23 @@
 #include "ledmat.h"
 #include "field.h"
 #include "player.h"
+#include "font.h"
+#include "font5x7_1.h"
 
-static const uint8_t GLYPH_3[W] = { 0x1E, 0x02, 0x0E, 0x02, 0x1E };
-static const uint8_t GLYPH_2[W] = { 0x1E, 0x02, 0x1E, 0x10, 0x1E };
-static const uint8_t GLYPH_1[W] = { 0x04, 0x0C, 0x04, 0x04, 0x1E };
-static const uint8_t GLYPH_G[W] = { 0x1E, 0x10, 0x16, 0x12, 0x1E };
-
-static inline const uint8_t* glyph_for_step(uint8_t step)
+static inline char char_for_step(uint8_t step)
 {
     switch (step) {
-        case 3: return GLYPH_3;
-        case 2: return GLYPH_2;
-        case 1: return GLYPH_1;
-        case 0: return GLYPH_G;
-        default: return 0;
+        case 3: return '3';
+        case 2: return '2';
+        case 1: return '1';
+        case 0: return 'G';
+        default: return ' ';
     }
 }
 
-void display_init(void) 
-{ 
-    ledmat_init(); 
+void display_init(void)
+{
+    ledmat_init();
 }
 
 /* Writes one column */
@@ -59,16 +56,25 @@ void display_draw_play_col(uint8_t col, uint32_t ticks, uint32_t blink_ms)
             pat |=  (1u << me.y);
         } else {
             pat &= ~(1u << me.y);
-        } 
+        }
     }
     display_column(pat, col);
 }
 
-/* Renders one column for countdown (3, 2, 1, Go) */
+/* Renders one column for countdown (3, 2, 1, Go) using the 5x7 font. */
 void display_draw_countdown_col(uint8_t col, uint8_t step)
 {
-    const uint8_t* g = glyph_for_step(step);
-    display_column(g ? g[col] : 0, col);
+    char ch = char_for_step(step);
+
+    uint8_t pat = 0;
+    if (col < W && font_contains_p(&font5x7_1, ch)) {
+        for (uint8_t row = 0; row < H; row++) {
+            if (font_pixel_get(&font5x7_1, ch, col, row)) {
+                pat |= (1u << row);
+            }
+        }
+    }
+    display_column(pat, col);
 }
 
 void display_draw_drumroll_col(uint8_t col, uint32_t elapsed_ms, uint32_t blink_ms)
@@ -83,25 +89,23 @@ void display_draw_reveal_col(uint8_t col, bool hold_on, bool tie)
         display_column(field_checkerboard_column(col), col);
     } else {
         display_column(hold_on ? 0x7F : 0x00, col);
-    } 
+    }
 }
 
 void display_draw_sync_col(uint8_t col, uint32_t ticks)
 {
-    const uint8_t target_col = 2;
+    const uint8_t row = 3
     uint8_t stage = (uint8_t)((ticks / SYNC_STEP_MS) % 4u);
-
     uint8_t pat = 0;
-    if (col == target_col) {
-        if (stage == 0) {
-            pat = (1u << 5);
-        } else if (stage == 1) {
-            pat = (1u << 5) | (1u << 3);
-        } else if (stage == 2) {
-            pat = (1u << 5) | (1u << 3) | (1u << 1);
-        } else {
-            pat = 0;
-        }                  
+    if (stage == 0) {
+        if (col == 0u) { pat = (1u << row); }
+    } else if (stage == 1) {
+        if (col == 0u || col == 2u) { pat = (1u << row); }
+    } else if (stage == 2) {
+        if (col == 0u || col == 2u || col == 4u) { pat = (1u << row); }
+    } else {
+        pat = 0;
     }
+
     display_column(pat, col);
 }
