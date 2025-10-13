@@ -1,6 +1,6 @@
 /* File: display.c  */
 /* Authers: Naya Ghazzoul and Charles Jordan */
-/* Date: 12th October 2025 */
+/* Date: 14th October 2025 */
 /* Descr: Draws to the LED matrix. Shows the countdown, gameplay, drumroll, and result screen */
 
 #include "display.h"
@@ -13,13 +13,14 @@ static const uint8_t GLYPH_3[W] = { 0x1E, 0x02, 0x0E, 0x02, 0x1E };
 static const uint8_t GLYPH_2[W] = { 0x1E, 0x02, 0x1E, 0x10, 0x1E };
 static const uint8_t GLYPH_1[W] = { 0x04, 0x0C, 0x04, 0x04, 0x1E };
 static const uint8_t GLYPH_G[W] = { 0x1E, 0x10, 0x16, 0x12, 0x1E };
-static inline const uint8_t* glyph_for_char(char c)
+
+static inline const uint8_t* glyph_for_step(uint8_t step)
 {
-    switch (c) {
-        case '3': return GLYPH_3;
-        case '2': return GLYPH_2;
-        case '1': return GLYPH_1;
-        case 'G': case 'g': return GLYPH_G;
+    switch (step) {
+        case 3: return GLYPH_3;
+        case 2: return GLYPH_2;
+        case 1: return GLYPH_1;
+        case 0: return GLYPH_G;
         default: return 0;
     }
 }
@@ -63,14 +64,10 @@ void display_draw_play_col(uint8_t col, uint32_t ticks, uint32_t blink_ms)
     display_column(pat, col);
 }
 
-/* Renders one column for countdown (3, 2, 1, Go by elapsed ms) */
-void display_draw_countdown_col(uint8_t col, uint32_t elapsed_ms)
+/* Renders one column for countdown (3, 2, 1, Go) */
+void display_draw_countdown_col(uint8_t col, uint8_t step)
 {
-    char face = (elapsed_ms < 1000u) ? '3'
-
-              : (elapsed_ms < 2000u) ? '2'
-              : (elapsed_ms < 3000u) ? '1' : 'G';
-    const uint8_t* g = glyph_for_char(face);
+    const uint8_t* g = glyph_for_step(step);
     display_column(g ? g[col] : 0, col);
 }
 
@@ -107,5 +104,4 @@ void display_draw_sync_col(uint8_t col, uint32_t ticks)
         }                  
     }
     display_column(pat, col);
-    
 }

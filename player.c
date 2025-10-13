@@ -1,4 +1,4 @@
-/* File: Player */
+/* File: player.c */
 /* Authers: Naya Ghazzoul and Charles Jordan */
 /* Date: 12th October 2025 */
 /* Description: Tracks the players position and movement, and paints the tile they leave */ 
@@ -39,7 +39,7 @@ void player_claim_and_move(int dx, int dy)
     if (ny > (int)(H - 1)) {
         ny = (int)(H - 1);
     } 
-    p.x = (uint8_t)nx; // after clamping
-    p.y = (uint8_t)ny; // after clamping
+    p.x = (uint8_t)nx; /* After clamping */
+    p.y = (uint8_t)ny; /* After clamping */
 }
 

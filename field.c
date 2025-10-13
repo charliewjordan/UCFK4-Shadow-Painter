@@ -1,4 +1,4 @@
-/* File: field */
+/* File: field.c */
 /* Authers: Naya Ghazzoul and Charles Jordan */
 /* Date: 12th October 2025 */
 /* Descr: Stores the board state (which tiles are on/off) and provides simple helpers to read, write, count, and format columns */ 

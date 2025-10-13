@@ -1,4 +1,4 @@
-/* File: Player */
+/* File: player.h */
 /* Authers: Naya Ghazzoul and Charles Jordan */
 /* Date: 12th October 2025 */
 /* Description: Tracks the players position and movement, and paints the tile they leave */ 
