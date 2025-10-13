@@ -94,7 +94,7 @@ void display_draw_reveal_col(uint8_t col, bool hold_on, bool tie)
 
 void display_draw_sync_col(uint8_t col, uint32_t ticks)
 {
-    const uint8_t row = 3
+    const uint8_t row = 3;
     uint8_t stage = (uint8_t)((ticks / SYNC_STEP_MS) % 4u);
     uint8_t pat = 0;
     if (stage == 0) {
