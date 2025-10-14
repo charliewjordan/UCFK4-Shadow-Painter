@@ -1,5 +1,6 @@
 /* File: game.c*/
 /* Authers: Naya Ghazzoul and Charles Jordan */
+/* Date: 15th October 2025 */
 /* Descr: Game loop and phases (sync, countdown, play, drumroll, reveal) */
 
 #include "config.h"
@@ -17,12 +18,22 @@
 
 typedef enum { MODE_SYNC, MODE_COUNTDOWN, MODE_PLAY, MODE_DRUMROLL, MODE_REVEAL } mode_t;
 
-/* ~1 ms tick and mode timing */
+#define BLUE_LED_DDR   DDRC
+#define BLUE_LED_PORT  PORTC
+#define BLUE_LED_BIT   PC2
+
+#define LED_PERIOD_SLOW_MS  400u
+#define LED_PERIOD_FAST_MS   80u
+
+static bool led_on = false;
+static uint32_t led_t0 = 0;
+
+/* tick and mode timing */
 static volatile uint32_t ticks = 0;
 static uint32_t mode_start_ms = 0;
 static mode_t mode = MODE_SYNC;
 
-/* Host flag (host = ON team) */
+/* Host flag (host = ON coloured team) */
 static bool is_leader = false;
 
 /* Reveal state */
@@ -31,38 +42,39 @@ static bool reveal_tie  = false;
 
 /* Drumroll staging */
 static bool result_ready = false;
-static char result_code  = 0;
+static char result_code = 0;
 
 /* 6-step frame scheduler: 0..4 draw columns, 5 = inputs/IR */
-static uint8_t phase6 = 0;
+static uint8_t phase = 0;
 
 /* Countdown state */
-static uint8_t  cstep          = 255;  /* 3,2,1,0 (0='G'); 255 unset */
-static uint32_t cstep_t0       = 0;    /* 1 Hz step timer */
-static uint32_t cstep_repeat_t0= 0;    /* host rebroadcast timer */
+static uint8_t cstep = 255;  /* 3,2,1,0 (0='G'); 255 unset */
+static uint32_t cstep_t0 = 0;    /* 1 Hz step timer */
+static uint32_t cstep_repeat_t0 = 0;    /* host rebroadcast timer */
 
 
-/* ----- Blue LED heartbeat on PC2 (only during MODE_PLAY) ----- */
-#define BLUE_LED_DDR   DDRC
-#define BLUE_LED_PORT  PORTC
-#define BLUE_LED_BIT   PC2
 
-#define LED_PERIOD_SLOW_MS  400u
-#define LED_PERIOD_FAST_MS   80u
-
-static bool     led_on = false;
-static uint32_t led_t0 = 0;
-
-static inline bool ms_since(uint32_t t0, uint32_t ms) { return (ticks - t0) >= ms; }
-
+static inline bool ms_since(uint32_t t0, uint32_t ms) 
+{ 
+    return (ticks - t0) >= ms; 
+}
 
 static inline uint16_t led_period_for_remaining(uint32_t remaining_ms)
 {
-    if (remaining_ms > GAME_MS) remaining_ms = GAME_MS;
+    if (remaining_ms > GAME_MS) {
+        remaining_ms = GAME_MS;
+    }
+
     uint32_t num = (uint32_t)(LED_PERIOD_SLOW_MS - LED_PERIOD_FAST_MS) * remaining_ms;
     uint16_t period = (uint16_t)(LED_PERIOD_FAST_MS + (num / GAME_MS));
-    if (period < LED_PERIOD_FAST_MS) period = LED_PERIOD_FAST_MS;
-    if (period > LED_PERIOD_SLOW_MS) period = LED_PERIOD_SLOW_MS;
+
+    if (period < LED_PERIOD_FAST_MS) {
+        period = LED_PERIOD_FAST_MS;       
+    }
+
+    if (period > LED_PERIOD_SLOW_MS) {
+        period = LED_PERIOD_SLOW_MS;      
+    }
     return period;
 }
 
@@ -71,34 +83,42 @@ static inline void blue_init(void)
     BLUE_LED_DDR  |=  _BV(BLUE_LED_BIT);
     BLUE_LED_PORT &= ~_BV(BLUE_LED_BIT);
 }
-static inline void blue_on(void)  { BLUE_LED_PORT |=  _BV(BLUE_LED_BIT); }
-static inline void blue_off(void) { BLUE_LED_PORT &= ~_BV(BLUE_LED_BIT); }
-static inline void led_off_reset(void) { blue_off(); led_on = false; led_t0 = ticks; }
-static inline void led_play_heartbeat(void)
+
+static inline void led_off_reset(void) 
 {
-    uint32_t elapsed_ms   = ticks - mode_start_ms;
+    BLUE_LED_PORT &= ~_BV(BLUE_LED_BIT);
+    led_on = false; 
+    led_t0 = ticks; 
+}
+
+static inline void led_play_timer(void)
+{
+    uint32_t elapsed_ms = ticks - mode_start_ms;
     uint32_t remaining_ms = (elapsed_ms < GAME_MS) ? (GAME_MS - elapsed_ms) : 0u;
-    uint16_t period_ms    = led_period_for_remaining(remaining_ms);
+    uint16_t period_ms = led_period_for_remaining(remaining_ms);
 
     if (ms_since(led_t0, period_ms)) {
         led_t0 = ticks;
         led_on = !led_on;
-        if (led_on) blue_on(); else blue_off();
+        if (led_on) {
+            BLUE_LED_PORT |=  _BV(BLUE_LED_BIT); 
+        } else {
+            BLUE_LED_PORT &= ~_BV(BLUE_LED_BIT);
+        }
     }
 }
 
 static inline void start_sync(bool already_triggered)
 {
+    irlink_init();
     field_clear();
     player_init_center();
-    phase6 = 0;
-    mode = MODE_SYNC;
-    mode_start_ms = ticks;
-
-    irlink_init();
-    is_leader = false;
     led_off_reset();
 
+    phase = 0;
+    mode = MODE_SYNC;
+    mode_start_ms = ticks;
+    is_leader = false;
     cstep = 255;
     cstep_t0 = 0;
     cstep_repeat_t0 = 0;
@@ -109,25 +129,21 @@ static inline void start_sync(bool already_triggered)
     }
 }
 
-
-/* Enter COUNTDOWN */
 static inline void start_countdown(void)
 {
-    phase6 = 0;
+    phase = 0;
     mode = MODE_COUNTDOWN;
     mode_start_ms = ticks;
     cstep_repeat_t0 = ticks;
     led_off_reset();
 }
 
-
 static inline void start_play(void)
 {
-    phase6 = 0;
+    phase = 0;
     mode = MODE_PLAY;
     mode_start_ms = ticks;
 
-    /* Host paints ON on blank field; Guest paints OFF on a red field */
     if (is_leader) {
         field_clear();
         player_set_paint_on(true);
@@ -138,10 +154,9 @@ static inline void start_play(void)
     
 }
 
-/* Enter DRUMROLL */
 static inline void start_drumroll(void)
 {
-    phase6 = 0;
+    phase = 0;
     mode = MODE_DRUMROLL;
     mode_start_ms = ticks;
     result_ready = false;
@@ -149,10 +164,9 @@ static inline void start_drumroll(void)
     led_off_reset();
 }
 
-/* Enter REVEAL */
 static inline void start_reveal(bool on, bool tie)
 {
-    phase6 = 0;
+    phase = 0;
     mode = MODE_REVEAL;
     reveal_hold_on = on;
     reveal_tie = tie;
@@ -170,7 +184,6 @@ static inline void reveal_from_code(char code)
     }
 }
 
-/* One-step movement per press */
 static void handle_inputs_play_move(void)
 {
     if (navswitch_push_event_p(NAVSWITCH_NORTH)) {
@@ -187,19 +200,17 @@ static void handle_inputs_play_move(void)
     }
 }
 
-/* Centre press: mirror-paint on the peer board */
 static void handle_inputs_play_mirror_paint(void)
 {
     if (navswitch_push_event_p(NAVSWITCH_PUSH)) {
         player_t me = player_get();
-        uint8_t rx = me.x; /* mirror across long edge (x flips) */
+        uint8_t rx = me.x;
         uint8_t ry = (uint8_t)(H - 1u - me.y);
         uint8_t on = player_paint_on_p() ? 1u : 0u;
         irlink_send_paint(rx, ry, on);
     }
 }
 
-/* Draw one column for the current mode */
 static inline void draw_column_for_mode(uint8_t col)
 {
     switch (mode) {
@@ -213,16 +224,15 @@ static inline void draw_column_for_mode(uint8_t col)
 
 int main(void)
 {
+    ticks = 0;
     system_init();
     navswitch_init();
     button_init();
     display_init();
     irlink_init();
-    pacer_init(1000);   /* 1 kHz main loop */
+    pacer_init(1000);
     blue_init();
     led_off_reset();
-
-    ticks = 0;
     start_sync(false);
 
     uint8_t leader_on_cached = 0;
@@ -232,9 +242,9 @@ int main(void)
         ticks++;
 
         /* Draw 5 columns over 5 ticks, then do inputs/IR on the 6th */
-        if (phase6 < 5) {
-            draw_column_for_mode(phase6);
-            phase6++;
+        if (phase < 5) {
+            draw_column_for_mode(phase);
+            phase++;
             continue;
         }
 
@@ -307,7 +317,7 @@ int main(void)
         } else if (mode == MODE_PLAY) {
             handle_inputs_play_move();
             handle_inputs_play_mirror_paint();
-            led_play_heartbeat();
+            led_play_timer();
 
             /* Apply any mirror-paint from peer */
             uint8_t x, y;
@@ -361,6 +371,6 @@ int main(void)
             }
         }
 
-        phase6 = 0;
+        phase = 0;
     }
 }

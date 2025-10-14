@@ -20,13 +20,11 @@ void irlink_trigger_start(void);
 bool irlink_should_start(void);
 bool irlink_local_pressed(void);
 
-/* Host → Guest control frames */
 void irlink_send_cstep(uint8_t step);        /* countdown: 3,2,1,0 (0='G') */
 void irlink_send_play(void);                 /* begin play */
 void irlink_send_endreq(void);               /* request guest ON-count */
 void irlink_send_end(char result_code);      /* final result: 'R','O','T' */
 
-/* Guest → Host value */
 void irlink_send_countval(uint8_t on_count); /* guest ON-count at end */
 
 /* Guest-facing one-shot readers */
@@ -38,8 +36,7 @@ bool irlink_recv_end_p(char* result_out);
 /* Host-facing one-shot reader */
 bool irlink_recv_countval_p(uint8_t* on_out);
 
-/* Mirror paint (either direction):
-   Pack (x,y,on) into one byte and send. Receiver reads once via *_recv_paint_p. */
+/* Mirror paint (either direction): Pack (x,y,on) into one byte and send */
 void irlink_send_paint(uint8_t x, uint8_t y, bool on);
 bool irlink_recv_paint_p(uint8_t* x, uint8_t* y, bool* on);
 

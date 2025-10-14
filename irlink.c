@@ -10,46 +10,43 @@
 
 /* Frame codes */
 #define IR_CODE_START     'S'   /* start trigger (either board) */
-#define IR_CODE_CSTEP     'D'   /* countdown step (host → guest) */
-#define IR_CODE_PLAY      'P'   /* begin play (host → guest) */
-#define IR_CODE_ENDREQ    'X'   /* end request (host → guest) */
-#define IR_CODE_COUNTVAL  'V'   /* ON-count (guest → host) */
-#define IR_CODE_END       'E'   /* final result (host → guest) */
+#define IR_CODE_CSTEP     'D'   /* countdown step (host to guest) */
+#define IR_CODE_PLAY      'P'   /* begin play (host to guest) */
+#define IR_CODE_ENDREQ    'X'   /* end request (host to guest) */
+#define IR_CODE_COUNTVAL  'V'   /* ON-count (guest to host) */
+#define IR_CODE_END       'E'   /* final result (host to guest) */
 #define IR_CODE_PAINT     'M'   /* mirror paint (either direction) */
 
 /* TX pacing & reliability */
 #define TX_PERIOD_MS 2u
-#define TX_REPEATS   40u        /* resend each frame this many times */
+#define TX_REPEATS 40u
 
-/* --- Start beacons --- */
-static bool     local_start  = false;
-static bool     peer_start   = false;
-static uint8_t  start_div    = 0;    /* pace 'S' beacons */
-static uint8_t  beacon_grace = 0;    /* keep 'S' briefly after first control */
+/* Start beacons */
+static bool local_start = false;
+static bool peer_start = false;
+static uint8_t start_div = 0;
+static uint8_t beacon_grace = 0;
 
-/* --- Non-blocking TX state --- */
+/* Non-blocking TX state */
 typedef enum { TX_IDLE=0, TX_SEND_CODE, TX_SEND_PAYLOAD } tx_phase_t;
 static tx_phase_t tx_phase = TX_IDLE;
-static char     tx_code    = 0;
-static uint8_t  tx_payload = 0;
-static uint8_t  tx_repeats = 0;
-static uint8_t  ctrl_div   = 0;
+static char tx_code    = 0;
+static uint8_t tx_payload = 0;
+static uint8_t tx_repeats = 0;
+static uint8_t ctrl_div   = 0;
 
 static inline bool code_has_payload(char c)
 {
-    return (c == IR_CODE_CSTEP) ||
-           (c == IR_CODE_COUNTVAL) ||
-           (c == IR_CODE_END) ||
-           (c == IR_CODE_PAINT);
+    return (c == IR_CODE_CSTEP) || (c == IR_CODE_COUNTVAL) || (c == IR_CODE_END) || (c == IR_CODE_PAINT);
 }
 
 static inline void tx_request(char code, uint8_t payload, uint8_t repeats)
 {
-    tx_code    = code;
+    tx_code = code;
     tx_payload = payload;
     tx_repeats = repeats;
-    tx_phase   = TX_SEND_CODE;
-    ctrl_div   = 0;
+    tx_phase = TX_SEND_CODE;
+    ctrl_div = 0;
 }
 
 static inline void stop_beacons(void)
@@ -58,23 +55,20 @@ static inline void stop_beacons(void)
     beacon_grace = 0;
 }
 
-/* --- One-shot RX events --- */
-static bool     ev_play     = false;
-static bool     ev_endreq   = false;
-static bool     ev_countval = false;
+/* RX events */
+static bool ev_play = false;
+static bool ev_endreq = false;
+static bool ev_countval = false;
 static uint8_t  ev_count_on = 0;
-static bool     ev_end      = false;
-static char     ev_end_res  = 0;
-static bool     ev_cstep    = false;
+static bool ev_end = false;
+static char ev_end_res = 0;
+static bool ev_cstep = false;
 static uint8_t  ev_cstep_val= 0;
+static bool ev_paint = false;
+static uint8_t ev_px = 0;
+static uint8_t ev_py = 0;
+static bool ev_pon = false;
 
-/* Mirror paint event */
-static bool     ev_paint    = false;
-static uint8_t  ev_px       = 0;
-static uint8_t  ev_py       = 0;
-static bool     ev_pon      = false;
-
-/* RX payload FSM */
 typedef enum { RX_IDLE=0, RX_WAIT_D, RX_WAIT_V, RX_WAIT_E, RX_WAIT_M } rx_state_t;
 static rx_state_t rx_state = RX_IDLE;
 
@@ -86,12 +80,17 @@ static inline uint8_t pack_paint(uint8_t x, uint8_t y, bool on)
 }
 static inline void unpack_paint(uint8_t b, uint8_t* x, uint8_t* y, bool* on)
 {
-    if (x)  { *x  = (uint8_t)(b & 0x07u); }
-    if (y)  { *y  = (uint8_t)((b >> 3) & 0x07u); }
-    if (on) { *on = (bool)((b & 0x40u) != 0); }
+    if (x)  { 
+        *x  = (uint8_t)(b & 0x07u); 
+    }
+    if (y)  { 
+        *y  = (uint8_t)((b >> 3) & 0x07u); 
+    }
+    if (on) { 
+        *on = (bool)((b & 0x40u) != 0); 
+    }
 }
 
-/* --- Public API --- */
 void irlink_init(void)
 {
     ir_uart_init();
@@ -126,7 +125,7 @@ void irlink_init(void)
 
 void irlink_trigger_start(void)
 {
-    local_start = true;   /* host beacons 'S' until control begins */
+    local_start = true;
 }
 
 bool irlink_should_start(void)
@@ -142,7 +141,7 @@ bool irlink_local_pressed(void)
 void irlink_send_cstep(uint8_t step)
 {
     if (local_start && beacon_grace == 0) {
-        beacon_grace = 40u;  /* ~40ms extra 'S' beacons */
+        beacon_grace = 40u;
     }
     tx_request(IR_CODE_CSTEP, step, TX_REPEATS);
 }
@@ -170,13 +169,11 @@ void irlink_send_end(char result_code)
     tx_request(IR_CODE_END, (uint8_t)result_code, TX_REPEATS);
 }
 
-/* Mirror paint */
 void irlink_send_paint(uint8_t x, uint8_t y, bool on)
 {
     tx_request(IR_CODE_PAINT, pack_paint(x, y, on), TX_REPEATS);
 }
 
-/* One-shot readers */
 bool irlink_recv_cstep_p(uint8_t* step_out)
 {
     if (!ev_cstep) {
@@ -188,6 +185,7 @@ bool irlink_recv_cstep_p(uint8_t* step_out)
     }
     return true;
 }
+
 bool irlink_recv_play_p(void)
 {
     if (!ev_play) {
@@ -196,6 +194,7 @@ bool irlink_recv_play_p(void)
     ev_play = false;
     return true;
 }
+
 bool irlink_recv_endreq_p(void)
 {
     if (!ev_endreq) {
@@ -204,6 +203,7 @@ bool irlink_recv_endreq_p(void)
     ev_endreq = false;
     return true;
 }
+
 bool irlink_recv_countval_p(uint8_t* on_out)
 {
     if (!ev_countval) {
@@ -215,6 +215,7 @@ bool irlink_recv_countval_p(uint8_t* on_out)
     }
     return true;
 }
+
 bool irlink_recv_end_p(char* result_out)
 {
     if (!ev_end) {
@@ -226,6 +227,7 @@ bool irlink_recv_end_p(char* result_out)
     }
     return true;
 }
+
 bool irlink_recv_paint_p(uint8_t* x, uint8_t* y, bool* on)
 {
     if (!ev_paint) {
@@ -238,7 +240,7 @@ bool irlink_recv_paint_p(uint8_t* x, uint8_t* y, bool* on)
     return true;
 }
 
-/* --- Poll once per tick: beacon, TX byte, RX byte(s) --- */
+
 void irlink_poll(void)
 {
     /* 1) Periodic 'S' after local press; keep during grace too. */
@@ -252,7 +254,7 @@ void irlink_poll(void)
     }
     if (beacon_grace) {
         if (--beacon_grace == 0) {
-            local_start = false; /* silence 'S' once control underway */
+            local_start = false;
         }
     }
 
@@ -290,13 +292,33 @@ void irlink_poll(void)
         if (v < 0) {
             break;
         }
+
         uint8_t ch = (uint8_t)v;
 
-        /* Pending payload? */
-        if (rx_state == RX_WAIT_D) { ev_cstep_val = ch; ev_cstep = true; rx_state = RX_IDLE; continue; }
-        if (rx_state == RX_WAIT_V) { ev_count_on  = ch; ev_countval = true; rx_state = RX_IDLE; continue; }
-        if (rx_state == RX_WAIT_E) { ev_end_res   = (char)ch; ev_end = true; rx_state = RX_IDLE; continue; }
-        if (rx_state == RX_WAIT_M) { unpack_paint(ch, &ev_px, &ev_py, &ev_pon); ev_paint = true; rx_state = RX_IDLE; continue; }
+        if (rx_state == RX_WAIT_D) { 
+            ev_cstep_val = ch;
+            ev_cstep = true;
+            rx_state = RX_IDLE;
+            continue;
+        }
+        if (rx_state == RX_WAIT_V) { 
+            ev_count_on = ch;
+            ev_countval = true;
+            rx_state = RX_IDLE;
+            continue; 
+        }
+        if (rx_state == RX_WAIT_E) { 
+            ev_end_res = (char)ch; 
+            ev_end = true; 
+            rx_state = RX_IDLE; 
+            continue; 
+        }
+        if (rx_state == RX_WAIT_M) { 
+            unpack_paint(ch, &ev_px, &ev_py, &ev_pon); 
+            ev_paint = true; 
+            rx_state = RX_IDLE; 
+            continue; 
+        }
 
         /* Header byte */
         switch (ch) {

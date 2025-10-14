@@ -17,8 +17,6 @@
 #define GAME_MS            45000u
 #define DRUMROLL_MS         2000u
 #define DRUM_BLINK_MS        100u
-
-/* 'Sync' state screen animation period */
 #define SYNC_STEP_MS         300u
 
 /* IR: robustness for end-of-round exchange */
