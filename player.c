@@ -1,45 +1,44 @@
 /* File: player.c */
 /* Authers: Naya Ghazzoul and Charles Jordan */
 /* Date: 12th October 2025 */
-/* Description: Tracks the players position and movement, and paints the tile they leave */ 
+/* Description: Tracks the players position and movement, and paints the tile they leave */
 
 #include "player.h"
 #include "config.h"
 #include "field.h"
 
-static player_t p = {2, 3};
+#define P0_X (W / 2)
+#define P0_Y (H / 2)
 
-void player_init_center(void) 
+static player_t p = { P0_X, P0_Y };
+
+static inline uint8_t clamp_u8(int v, uint8_t lo, uint8_t hi)
 {
-    p.x = 2; 
-    p.y = 3; 
+    if (v < (int)lo) {
+        return lo;
+    } 
+    if (v > (int)hi) {
+        return hi;
+    }
+    return (uint8_t)v;
+
 }
 
-/* Returns current player position */
-player_t player_get(void) 
-{ 
-    return p; 
+void player_init_center(void)
+{
+    p.x = P0_X;
+    p.y = P0_Y;
 }
 
-/* Paints current tile, then moves by (dx,dy) clamped to bounds */
+player_t player_get(void)
+{
+    return p;
+}
+
+
 void player_claim_and_move(int dx, int dy)
 {
     field_set(p.x, p.y, 1);
-    int nx = (int)p.x + dx;
-    int ny = (int)p.y + dy;
-    if (nx < 0){
-        nx = 0;
-    }
-    if (nx > (int)(W - 1)) {
-        nx = (int)(W - 1);
-    }
-    if (ny < 0) {
-        ny = 0; 
-    }
-    if (ny > (int)(H - 1)) {
-        ny = (int)(H - 1);
-    } 
-    p.x = (uint8_t)nx; /* After clamping */
-    p.y = (uint8_t)ny; /* After clamping */
+    p.x = clamp_u8((int)p.x + dx, 0, W - 1);
+    p.y = clamp_u8((int)p.y + dy, 0, H - 1);
 }
-

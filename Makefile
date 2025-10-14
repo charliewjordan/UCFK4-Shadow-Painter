@@ -55,7 +55,6 @@ timer.o: ../../drivers/avr/timer.c ../../drivers/avr/system.h ../../drivers/avr/
 font.o: ../../utils/font.c ../../drivers/avr/system.h ../../utils/font.h
 	$(CC) -c $(CFLAGS) $< -o $@
 
-
 display.o: display.c display.h ../../drivers/ledmat.h 
 	$(CC) -c $(CFLAGS) $< -o $@
 

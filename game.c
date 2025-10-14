@@ -1,7 +1,7 @@
 /* File: game.c*/
 /* Authers: Naya Ghazzoul and Charles Jordan */
 /* Date: 14th October 2025 */
-/* Descr: Runs the game: handles phases (sync, countdown, play and finish), reads inputs, and updates the display each tick */ 
+/* Descr: Runs the game: phases (sync, countdown, play, finish), inputs, and display update */
 
 #include "config.h"
 #include "system.h"
@@ -12,45 +12,45 @@
 #include "field.h"
 #include "irlink.h"
 #include "pacer.h"
-#include <util/delay.h>
 #include <stdbool.h>
 #include <stdint.h>
 
 typedef enum { MODE_SYNC, MODE_COUNTDOWN, MODE_PLAY, MODE_DRUMROLL, MODE_REVEAL } mode_t;
 
-/* ~1 ms tick and mode timing */
+/* 1 ms tick and mode timing */
 static volatile uint32_t ticks = 0;
 static uint32_t mode_start_ms = 0;
 static mode_t mode = MODE_SYNC;
 
-/* Controlls whoi is hosting the game */
+/* Host flag */
 static bool is_leader = false;
 
-/* Reveal state (winner hold or checkerboard on tie) */
+/* Reveal state */
 static bool reveal_hold_on = false;
 static bool reveal_tie  = false;
 
-/* Result staging during drumroll */
-static bool result_ready = false;    /* we have final result */
-static char result_code  = 0;        /* 'R','O','T' */
+/* Drumroll staging: result kept here, reveal afterwards */
+static bool result_ready = false;
+static char result_code  = 0;
 
 /* 6-step frame scheduler for display and input 
     0-4: draw one column per tick  
     5: safety tick: blank all columns, wait blank_count time then read inputs */
 static uint8_t phase6 = 0;
 
-/* Countdown state, step(3,2,1,0), where 0 = 'G'. 255 = “unset” */
+/* Countdown state: steps (255 is unset) */
 static uint8_t  cstep          = 255;
-static uint32_t cstep_t0       = 0;   /* 1 Hz step timer */
-static uint32_t cstep_repeat_t0= 0;   /* 100 ms re-broadcast timer */
+static uint32_t cstep_t0       = 0;
+static uint32_t cstep_repeat_t0= 0;   /* resend window */
 
-static inline uint32_t elapsed(void) 
-{ 
-    return ticks - mode_start_ms; 
+/* Return true when at least ms have elapsed since t0. */
+static inline bool ms_since(uint32_t t0, uint32_t ms)
+{
+    return (ticks - t0) >= ms;
 }
 
-/* Enter 'SYNC': clear field, recenter, reset IR, optionally arrive already "pressed" */
-static void start_sync(bool already_triggered)
+/* Enter SYNC: clear board, centre player, reset IR, optionally pre-trigger host */
+static inline void start_sync(bool already_triggered)
 {
     field_clear();
     player_init_center();
@@ -71,25 +71,25 @@ static void start_sync(bool already_triggered)
     }
 }
 
-/* Switch to 'COUNTDOWN' */
-static void start_countdown(void)
+/* Enter COUNTDOWN */
+static inline void start_countdown(void)
 {
     phase6 = 0;
     mode = MODE_COUNTDOWN;
     mode_start_ms = ticks;
-    cstep_repeat_t0 = ticks;      /* arm immediate 100 ms resend schedule */
+    cstep_repeat_t0 = ticks;
 }
 
-/* Switch to 'PLAY' */
-static void start_play(void)
+/* Enter PLAY */
+static inline void start_play(void)
 {
     phase6 = 0;
     mode = MODE_PLAY;
     mode_start_ms = ticks;
 }
 
-/* Switch to 'DRUMROLL' */
-static void start_drumroll(void)
+/* Enter DRUMROLL */
+static inline void start_drumroll(void)
 {
     phase6 = 0;
     mode = MODE_DRUMROLL;
@@ -98,13 +98,25 @@ static void start_drumroll(void)
     result_code = 0;
 }
 
-/* Switch to 'REVEAL' */
-static void start_reveal(bool on, bool tie)
+/* Enter REVEAL */
+static inline void start_reveal(bool on, bool tie)
 {
     phase6 = 0;
     mode = MODE_REVEAL;
     reveal_hold_on = on;
     reveal_tie = tie;
+}
+
+/* Map result code to reveal screen. */
+static inline void reveal_from_code(char code)
+{
+    if (code == 'T') {
+        start_reveal(false, true);
+    } else if (code == 'R') {
+        start_reveal(true, false);
+    } else {
+        start_reveal(false, false);
+    }
 }
 
 /* Applies one step per press movement, no rapid movement by holding down direction */
@@ -124,6 +136,18 @@ static void handle_inputs_play(void)
     }
 }
 
+/* Draw one column for the current mode. */
+static inline void draw_column_for_mode(uint8_t col)
+{
+    switch (mode) {
+        case MODE_SYNC:      display_draw_sync_col(col, ticks); break;
+        case MODE_COUNTDOWN: display_draw_countdown_col(col, (cstep <= 3u) ? cstep : 3u); break;
+        case MODE_PLAY:      display_draw_play_col(col, ticks, BLINK_MS); break;
+        case MODE_DRUMROLL:  display_draw_drumroll_col(col, ticks - mode_start_ms, DRUM_BLINK_MS); break;
+        case MODE_REVEAL:    display_draw_reveal_col(col, reveal_hold_on, reveal_tie); break;
+    }
+}
+
 int main(void)
 {
     system_init();
@@ -132,44 +156,33 @@ int main(void)
     display_init();
     irlink_init();
 
-    /* Drive the main loop at 1 kHz so ticks roughly = milliseconds */
+    /* 1 kHz main loop pacing */
     pacer_init(1000);
 
     ticks = 0;
     start_sync(false);
 
-    /* Hosts local ON-count cached while waiting for guest’s count */
+    /* Hosts ON-count cached while waiting for guest */
     uint8_t leader_on_cached = 0;
 
     for (;;) {
         pacer_wait();
         ticks++;
 
-        /* Steps 0..4: draw one column for current mode */
+        /* Draw one column per tick. */
         if (phase6 < 5) {
-            if (mode == MODE_SYNC) {
-                display_draw_sync_col(phase6, ticks);
-            } else if (mode == MODE_COUNTDOWN) {
-                display_draw_countdown_col(phase6, (cstep <= 3u) ? cstep : 3u);
-            } else if (mode == MODE_PLAY) {
-                display_draw_play_col(phase6, ticks, BLINK_MS);
-            } else if (mode == MODE_DRUMROLL) {
-                display_draw_drumroll_col(phase6, elapsed(), DRUM_BLINK_MS);
-            } else {
-                display_draw_reveal_col(phase6, reveal_hold_on, reveal_tie);
-            }
+            draw_column_for_mode(phase6);
             phase6++;
             continue;
         }
 
+        /* Safety tick: blank, update inputs, service IR. */
         display_blank_all();
-        _delay_us(50);
-
         navswitch_update();
         button_update();
         irlink_poll();
 
-        /* Start button allowed only in SYNC and REVEAL */
+        /* Start button allowed only in SYNC and REVEAL. */
         if (button_push_event_p(0)) {
             if (mode == MODE_SYNC) {
                 irlink_trigger_start();
@@ -179,10 +192,9 @@ int main(void)
             }
         }
 
-        /* Leader/follower coordination */
         if (mode == MODE_SYNC) {
             if (is_leader) {
-                /* Host waits for start, then pushes step '3' */
+                /* Host: waits for either-press, then pushes 3. */
                 if (irlink_should_start()) {
                     cstep = 3;
                     cstep_t0 = ticks;
@@ -191,26 +203,25 @@ int main(void)
                     start_countdown();
                 }
             } else {
-                /* Guest: accept 'D'<step> immediately, even if no 'S' was seen. */
+                /* Guest: accepts D and its step  */
                 uint8_t s;
                 if (irlink_recv_cstep_p(&s)) {
                     cstep = s;
                     cstep_t0 = ticks;
-                    cstep_repeat_t0 = ticks;    /* not used by guest but keep consistent */
+                    cstep_repeat_t0 = ticks;
                     start_countdown();
                 }
             }
 
         } else if (mode == MODE_COUNTDOWN) {
             if (is_leader) {
-                /* Re-broadcast current step every 100 ms to pull guest out of SYNC reliably */
-                if ((ticks - cstep_repeat_t0) >= 100u) {
+                /* Re-broadcast current step periodically to pull guest out of SYNC */
+                if (ms_since(cstep_repeat_t0, COUNTDOWN_RESEND_MS)) {
                     cstep_repeat_t0 = ticks;
                     irlink_send_cstep(cstep);
                 }
-
-                /* Every 1000 ms: step down; after Go, send 'P' and start PLAY */
-                if ((ticks - cstep_t0) >= 1000u) {
+                /* Step every second on Go send PLAY */
+                if (ms_since(cstep_t0, 1000u)) {
                     cstep_t0 = ticks;
                     if (cstep > 0) {
                         cstep--;
@@ -221,22 +232,21 @@ int main(void)
                     }
                 }
             } else {
-                /* Follower advances only on IR messages */
                 uint8_t s;
                 if (irlink_recv_cstep_p(&s)) {
                     cstep = s;
                     cstep_t0 = ticks;
-                    /* no local resend on guest */
                 }
                 if (irlink_recv_play_p()) {
                     start_play();
                 }
             }
+
         } else if (mode == MODE_PLAY) {
             handle_inputs_play();
 
             if (is_leader) {
-                if (elapsed() >= GAME_MS) {
+                if (ms_since(mode_start_ms, GAME_MS)) {
                     leader_on_cached = field_count_on();
                     irlink_send_endreq();
                     start_drumroll();
@@ -248,20 +258,21 @@ int main(void)
                     start_drumroll();
                 }
             }
+
         } else if (mode == MODE_DRUMROLL) {
-            /* Compute/receive result, but remain in drumroll until DRUMROLL_MS elapses */
+            /* Compute/receive result, then hold drumroll visuals until timeout. */
             if (is_leader) {
                 if (!result_ready) {
                     uint8_t guest_on;
                     if (irlink_recv_countval_p(&guest_on)) {
                         uint16_t total_on   = (uint16_t)leader_on_cached + guest_on;
                         uint16_t both_tiles = (uint16_t)(2 * TOTAL_TILES);
-                        if (total_on * 2u == both_tiles) {
-                            result_code = 'T';
-                        } else if (total_on * 2u > both_tiles) {
-                            result_code = 'R';
-                        } else {
-                            result_code = 'O';
+                        if (total_on * 2u == both_tiles) { 
+                            result_code = 'T'; 
+                        } else if (total_on * 2u > both_tiles) { 
+                            result_code = 'R'; 
+                        } else { 
+                            result_code = 'O'; 
                         }
                         result_ready = true;
                         irlink_send_end(result_code);
@@ -277,15 +288,8 @@ int main(void)
                 }
             }
 
-            /* Hold drumroll visuals for DRUMROLL_MS from entry, then reveal */
-            if (result_ready && elapsed() >= DRUMROLL_MS) {
-                if (result_code == 'T') {
-                    start_reveal(false, true);
-                } else if (result_code == 'R') {
-                    start_reveal(true, false);
-                } else {
-                    start_reveal(false, false);
-                }
+            if (result_ready && ms_since(mode_start_ms, DRUMROLL_MS)) {
+                reveal_from_code(result_code);
             }
         }
 

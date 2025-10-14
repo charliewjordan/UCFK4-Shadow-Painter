@@ -15,7 +15,7 @@
 #define IR_CODE_COUNTVAL  'V'   /* guest ON-count value (guest to host) */
 #define IR_CODE_END       'E'   /* final result (host to guest) */
 
-#define TX_PERIOD_MS 10u        /* spacing between repeated frames (~1kHz poll) */
+#define TX_PERIOD_MS 10u        /* spacing between repeats (polled ~1kHz) */
 #define TX_REPEATS   32u        /* resend count for reliability */
 
 /* Start trigger and simple TX queue */
@@ -41,7 +41,7 @@ static uint8_t  ev_cstep_val= 0;
 typedef enum { RX_IDLE=0, RX_WAIT_D, RX_WAIT_V, RX_WAIT_E } rx_state_t;
 static rx_state_t rx_state = RX_IDLE;
 
-/* After the host first sends control, keep beacons for a short grace window. */
+/* Keep short 'S' beacons for a grace window after first control. */
 static uint8_t  beacon_grace = 0;   /* ticks (~ms) to continue sending 'S' */
 
 /* Queue a paced, repeated control frame. */
@@ -65,7 +65,8 @@ void irlink_init(void)
 {
     ir_uart_init();
 
-    local_start = peer_start = false;
+    local_start = false;
+    peer_start  = false;
 
     tx_code = 0; 
     tx_payload = 0; 
@@ -73,7 +74,12 @@ void irlink_init(void)
     start_div = 0;
     ctrl_div  = 0;
 
-    ev_play = ev_endreq = ev_countval = ev_end = ev_cstep = false;
+    ev_play = false;
+    ev_endreq = false;
+    ev_countval = false;
+    ev_end = false;
+    ev_cstep = false;
+
     ev_count_on = 0; 
     ev_end_res = 0; 
     ev_cstep_val = 0;
@@ -86,7 +92,7 @@ void irlink_init(void)
 void irlink_trigger_start(void)
 {
     local_start = true;
-    beacon_grace = 0;   /* not in grace period until we first send control */
+    /* grace starts after first control; leave at 0 for now */
 }
 
 /* True if either board has triggered Start (local or peer) */
@@ -104,8 +110,6 @@ bool irlink_local_pressed(void)
 /* Host: send current countdown step (3,2,1,0). Repeated automatically. */
 void irlink_send_cstep(uint8_t step)        
 { 
-    /* Start a brief grace window so guest can still see some 'S' beacons
-       in case the very first 'D' header is dropped on its side. */
     if (local_start && beacon_grace == 0) {
         beacon_grace = 40u;  /* ~40 ms of additional 'S' after first control */
     }
@@ -116,7 +120,7 @@ void irlink_send_cstep(uint8_t step)
 void irlink_send_play(void)                  
 { 
     if (local_start && beacon_grace == 0) {
-        beacon_grace = 40u;  /* same grace on first 'P' if no prior 'D' seen */
+        beacon_grace = 40u;  /* same grace if 'D' was missed */
     }
     tx_request(IR_CODE_PLAY, 0u, TX_REPEATS);
 }
@@ -223,7 +227,9 @@ void irlink_poll(void)
             ctrl_div = 0;
             if (ir_uart_write_ready_p()) {
                 ir_uart_putc(tx_code);
-                if (tx_code == IR_CODE_CSTEP || tx_code == IR_CODE_COUNTVAL || tx_code == IR_CODE_END) {
+                if (tx_code == IR_CODE_CSTEP ||
+                    tx_code == IR_CODE_COUNTVAL ||
+                    tx_code == IR_CODE_END) {
                     while (!ir_uart_write_ready_p()) {
                         /* wait for payload slot */
                     }
@@ -265,12 +271,10 @@ void irlink_poll(void)
         /* Interpret header code */
         switch (ch) {
             case IR_CODE_START: {
-                /* Traditional SYNC path: peer advertised 'S'. */
                 peer_start = true;
             } break;
 
             case IR_CODE_CSTEP: {
-                /* Control started; acknowledge SYNC and stop beacons. */
                 peer_start = true;
                 stop_beacons();
                 rx_state = RX_WAIT_D;        /* expect 1 payload byte */

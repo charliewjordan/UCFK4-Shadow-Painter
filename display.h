@@ -8,10 +8,13 @@
 #include <stdint.h>
 #include <stdbool.h>
 
+/* Initialise LED matrix driver */
 void display_init(void);
+
+/* Output a single column bitmask to the matrix (bit0 = row0) */
 void display_column(uint8_t pattern, uint8_t col);
 
-/* Turn off all columns (used before sampling inputs to prevent ghosting) */
+/* Clear all columns (called before reading inputs to prevent ghosting on screen) */
 void display_blank_all(void);
 
 /* Draw exactly one column for the current frame */

@@ -12,17 +12,17 @@
 void irlink_init(void);
 void irlink_poll(void);
 
-/* Start triggers*/
-void irlink_trigger_start(void);
-bool irlink_should_start(void);
-bool irlink_local_pressed(void);
+/* Start triggers */
+void irlink_trigger_start(void);   /* mark this board pressed Start; begins 'S' beacons */
+bool irlink_should_start(void);    /* true if local or peer has triggered start */
+bool irlink_local_pressed(void);   /* true if THIS board pressed Start (host) */
 
 /* Host control frames */
-void irlink_send_cstep(uint8_t step);
-void irlink_send_play(void);
-void irlink_send_endreq(void);
-void irlink_send_countval(uint8_t on_count);
-void irlink_send_end(char result_code);
+void irlink_send_cstep(uint8_t step);       /* 3,2,1,0 (0='G') */
+void irlink_send_play(void);                /* begin play */
+void irlink_send_endreq(void);              /* request guest ON-count */
+void irlink_send_countval(uint8_t on_count);/* guest -> host ON-count value */
+void irlink_send_end(char result_code);     /* 'R','O','T' */
 
 /* Guest event readers (one-shot) */
 bool irlink_recv_cstep_p(uint8_t* step_out);
