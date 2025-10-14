@@ -52,6 +52,10 @@ pacer.o: ../../utils/pacer.c ../../drivers/avr/system.h ../../drivers/avr/timer.
 timer.o: ../../drivers/avr/timer.c ../../drivers/avr/system.h ../../drivers/avr/timer.h
 	$(CC) -c $(CFLAGS) $< -o $@
 
+
+led.o: ../../drivers/led.c ../../drivers/avr/pio.h ../../drivers/avr/system.h ../../drivers/led.h
+	$(CC) -c $(CFLAGS) $< -o $@
+
 font.o: ../../utils/font.c ../../drivers/avr/system.h ../../utils/font.h
 	$(CC) -c $(CFLAGS) $< -o $@
 
@@ -68,7 +72,7 @@ irlink.o: irlink.c irlink.h
 	$(CC) -c $(CFLAGS) $< -o $@
 
 # Link: create ELF output file from object files.
-game.out: game.o system.o navswitch.o button.o ledmat.o pio.o display.o player.o field.o irlink.o ir.o ir_uart.o usart1.o timer0.o prescale.o pacer.o timer.o font.o
+game.out: game.o system.o navswitch.o button.o ledmat.o pio.o display.o player.o field.o irlink.o ir.o ir_uart.o usart1.o timer0.o prescale.o pacer.o timer.o font.o led.o
 	$(CC) $(CFLAGS) $^ -o $@ -lm
 	$(SIZE) $@
 

@@ -1,33 +1,64 @@
 /* File: irlink.c */
 /* Authers: Naya Ghazzoul and Charles Jordan */
-/* Date: 14th October 2025 */
-/* Descr: Manages IR polling and communications */ 
+/* Date: 15th October 2025 */
+/* Descr: IR link helpers on top of ir_uart. Non-blocking TX: one byte per poll tick. */
 
 #include "irlink.h"
 #include "ir_uart.h"
 #include <stdbool.h>
 #include <stdint.h>
 
+/* Frame codes */
 #define IR_CODE_START     'S'   /* start trigger (either board) */
-#define IR_CODE_CSTEP     'D'   /* countdown step (host to guest) */
-#define IR_CODE_PLAY      'P'   /* begin play (host to guest) */
-#define IR_CODE_ENDREQ    'X'   /* end request (host to guest) */
-#define IR_CODE_COUNTVAL  'V'   /* guest ON-count value (guest to host) */
-#define IR_CODE_END       'E'   /* final result (host to guest) */
+#define IR_CODE_CSTEP     'D'   /* countdown step (host → guest) */
+#define IR_CODE_PLAY      'P'   /* begin play (host → guest) */
+#define IR_CODE_ENDREQ    'X'   /* end request (host → guest) */
+#define IR_CODE_COUNTVAL  'V'   /* ON-count (guest → host) */
+#define IR_CODE_END       'E'   /* final result (host → guest) */
+#define IR_CODE_PAINT     'M'   /* mirror paint (either direction) */
 
-#define TX_PERIOD_MS 10u        /* spacing between repeats (polled ~1kHz) */
-#define TX_REPEATS   32u        /* resend count for reliability */
+/* TX pacing & reliability */
+#define TX_PERIOD_MS 2u
+#define TX_REPEATS   40u        /* resend each frame this many times */
 
-/* Start trigger and simple TX queue */
-static bool     local_start = false;
-static bool     peer_start  = false;
-static char     tx_code     = 0;
-static uint8_t  tx_payload  = 0;
-static uint8_t  tx_repeats  = 0;
-static uint8_t  start_div   = 0;
-static uint8_t  ctrl_div    = 0;
+/* --- Start beacons --- */
+static bool     local_start  = false;
+static bool     peer_start   = false;
+static uint8_t  start_div    = 0;    /* pace 'S' beacons */
+static uint8_t  beacon_grace = 0;    /* keep 'S' briefly after first control */
 
-/* One-shot event latches */
+/* --- Non-blocking TX state --- */
+typedef enum { TX_IDLE=0, TX_SEND_CODE, TX_SEND_PAYLOAD } tx_phase_t;
+static tx_phase_t tx_phase = TX_IDLE;
+static char     tx_code    = 0;
+static uint8_t  tx_payload = 0;
+static uint8_t  tx_repeats = 0;
+static uint8_t  ctrl_div   = 0;
+
+static inline bool code_has_payload(char c)
+{
+    return (c == IR_CODE_CSTEP) ||
+           (c == IR_CODE_COUNTVAL) ||
+           (c == IR_CODE_END) ||
+           (c == IR_CODE_PAINT);
+}
+
+static inline void tx_request(char code, uint8_t payload, uint8_t repeats)
+{
+    tx_code    = code;
+    tx_payload = payload;
+    tx_repeats = repeats;
+    tx_phase   = TX_SEND_CODE;
+    ctrl_div   = 0;
+}
+
+static inline void stop_beacons(void)
+{
+    local_start  = false;
+    beacon_grace = 0;
+}
+
+/* --- One-shot RX events --- */
 static bool     ev_play     = false;
 static bool     ev_endreq   = false;
 static bool     ev_countval = false;
@@ -37,113 +68,115 @@ static char     ev_end_res  = 0;
 static bool     ev_cstep    = false;
 static uint8_t  ev_cstep_val= 0;
 
-/* Payload FSM for 1-byte payload frames */
-typedef enum { RX_IDLE=0, RX_WAIT_D, RX_WAIT_V, RX_WAIT_E } rx_state_t;
+/* Mirror paint event */
+static bool     ev_paint    = false;
+static uint8_t  ev_px       = 0;
+static uint8_t  ev_py       = 0;
+static bool     ev_pon      = false;
+
+/* RX payload FSM */
+typedef enum { RX_IDLE=0, RX_WAIT_D, RX_WAIT_V, RX_WAIT_E, RX_WAIT_M } rx_state_t;
 static rx_state_t rx_state = RX_IDLE;
 
-/* Keep short 'S' beacons for a grace window after first control. */
-static uint8_t  beacon_grace = 0;   /* ticks (~ms) to continue sending 'S' */
-
-/* Queue a paced, repeated control frame. */
-static inline void tx_request(char code, uint8_t payload, uint8_t repeats)
+/* Mirror paint payload pack/unpack:
+   bits 0..2 = x (0..4), bits 3..5 = y (0..6), bit6 = on (1=ON), bit7=0. */
+static inline uint8_t pack_paint(uint8_t x, uint8_t y, bool on)
 {
-    tx_code    = code;
-    tx_payload = payload;
-    tx_repeats = repeats;
-    ctrl_div   = 0;
+    return (uint8_t)((x & 0x07u) | ((y & 0x07u) << 3) | (on ? 0x40u : 0x00u));
+}
+static inline void unpack_paint(uint8_t b, uint8_t* x, uint8_t* y, bool* on)
+{
+    if (x)  { *x  = (uint8_t)(b & 0x07u); }
+    if (y)  { *y  = (uint8_t)((b >> 3) & 0x07u); }
+    if (on) { *on = (bool)((b & 0x40u) != 0); }
 }
 
-/* Stop 'S' beacons once real control is established. */
-static inline void stop_beacons(void)
-{
-    local_start  = false;
-    beacon_grace = 0;
-}
-
-/* Initialise IR UART and clear internal state */
+/* --- Public API --- */
 void irlink_init(void)
 {
     ir_uart_init();
 
     local_start = false;
     peer_start  = false;
-
-    tx_code = 0; 
-    tx_payload = 0; 
-    tx_repeats = 0;
     start_div = 0;
-    ctrl_div  = 0;
+    beacon_grace = 0;
+
+    tx_phase = TX_IDLE;
+    tx_code = 0;
+    tx_payload = 0;
+    tx_repeats = 0;
+    ctrl_div = 0;
 
     ev_play = false;
     ev_endreq = false;
     ev_countval = false;
     ev_end = false;
     ev_cstep = false;
+    ev_paint = false;
 
-    ev_count_on = 0; 
-    ev_end_res = 0; 
+    ev_count_on = 0;
+    ev_end_res = 0;
     ev_cstep_val = 0;
+    ev_px = 0;
+    ev_py = 0;
+    ev_pon = false;
 
     rx_state = RX_IDLE;
-    beacon_grace = 0;
 }
 
-/* Mark that this board pressed Start; begin periodic 'S' beacons. */
 void irlink_trigger_start(void)
 {
-    local_start = true;
-    /* grace starts after first control; leave at 0 for now */
+    local_start = true;   /* host beacons 'S' until control begins */
 }
 
-/* True if either board has triggered Start (local or peer) */
-bool irlink_should_start(void)  
-{ 
-    return local_start || peer_start; 
+bool irlink_should_start(void)
+{
+    return local_start || peer_start;
 }
 
-/* True if this board is the one that pressed Start (becomes host) */
-bool irlink_local_pressed(void) 
-{ 
-    return local_start; 
+bool irlink_local_pressed(void)
+{
+    return local_start;
 }
 
-/* Host: send current countdown step (3,2,1,0). Repeated automatically. */
-void irlink_send_cstep(uint8_t step)        
-{ 
+void irlink_send_cstep(uint8_t step)
+{
     if (local_start && beacon_grace == 0) {
-        beacon_grace = 40u;  /* ~40 ms of additional 'S' after first control */
+        beacon_grace = 40u;  /* ~40ms extra 'S' beacons */
     }
-    tx_request(IR_CODE_CSTEP, step, TX_REPEATS); 
+    tx_request(IR_CODE_CSTEP, step, TX_REPEATS);
 }
 
-/* Host: tell guest to enter PLAY now. */
-void irlink_send_play(void)                  
-{ 
+void irlink_send_play(void)
+{
     if (local_start && beacon_grace == 0) {
-        beacon_grace = 40u;  /* same grace if 'D' was missed */
+        beacon_grace = 40u;
     }
     tx_request(IR_CODE_PLAY, 0u, TX_REPEATS);
 }
 
-/* Host: request guest to send its ON-count (end-of-round). */
-void irlink_send_endreq(void)                
-{ 
-    tx_request(IR_CODE_ENDREQ, 0u, TX_REPEATS); 
+void irlink_send_endreq(void)
+{
+    tx_request(IR_CODE_ENDREQ, 0u, TX_REPEATS);
 }
 
-/* Guest→Host: send ON-count value. */
-void irlink_send_countval(uint8_t on_count) 
-{ 
-    tx_request(IR_CODE_COUNTVAL, on_count, TX_REPEATS); 
+void irlink_send_countval(uint8_t on_count)
+{
+    tx_request(IR_CODE_COUNTVAL, on_count, TX_REPEATS);
 }
 
-/* Host: send final result ('R','O','T') to guest. */
-void irlink_send_end(char result_code)       
-{ 
-    tx_request(IR_CODE_END, (uint8_t)result_code, TX_REPEATS); 
+void irlink_send_end(char result_code)
+{
+    tx_request(IR_CODE_END, (uint8_t)result_code, TX_REPEATS);
 }
 
-/* Guest: read one latched countdown step (if any) */
+/* Mirror paint */
+void irlink_send_paint(uint8_t x, uint8_t y, bool on)
+{
+    tx_request(IR_CODE_PAINT, pack_paint(x, y, on), TX_REPEATS);
+}
+
+/* One-shot readers */
 bool irlink_recv_cstep_p(uint8_t* step_out)
 {
     if (!ev_cstep) {
@@ -155,8 +188,6 @@ bool irlink_recv_cstep_p(uint8_t* step_out)
     }
     return true;
 }
-
-/* Guest: read PLAY command */
 bool irlink_recv_play_p(void)
 {
     if (!ev_play) {
@@ -165,8 +196,6 @@ bool irlink_recv_play_p(void)
     ev_play = false;
     return true;
 }
-
-/* Guest: read end-of-round request (must respond with ON-count) */
 bool irlink_recv_endreq_p(void)
 {
     if (!ev_endreq) {
@@ -175,8 +204,6 @@ bool irlink_recv_endreq_p(void)
     ev_endreq = false;
     return true;
 }
-
-/* Host: read guest ON-count (one-shot) */
 bool irlink_recv_countval_p(uint8_t* on_out)
 {
     if (!ev_countval) {
@@ -188,8 +215,6 @@ bool irlink_recv_countval_p(uint8_t* on_out)
     }
     return true;
 }
-
-/* Guest: read final result ('R','O','T') */
 bool irlink_recv_end_p(char* result_out)
 {
     if (!ev_end) {
@@ -197,15 +222,26 @@ bool irlink_recv_end_p(char* result_out)
     }
     ev_end = false;
     if (result_out) {
-        *result_out = ev_end_res;      
+        *result_out = ev_end_res;
     }
     return true;
 }
+bool irlink_recv_paint_p(uint8_t* x, uint8_t* y, bool* on)
+{
+    if (!ev_paint) {
+        return false;
+    }
+    ev_paint = false;
+    if (x)  { *x  = ev_px; }
+    if (y)  { *y  = ev_py; }
+    if (on) { *on = ev_pon; }
+    return true;
+}
 
-/* Service TX/RX once per main-loop tick. Non-blocking */
+/* --- Poll once per tick: beacon, TX byte, RX byte(s) --- */
 void irlink_poll(void)
 {
-    /* 1: Periodic 'S' after local press; keep during grace window too. */
+    /* 1) Periodic 'S' after local press; keep during grace too. */
     if (local_start) {
         if (++start_div >= TX_PERIOD_MS) {
             start_div = 0;
@@ -214,99 +250,64 @@ void irlink_poll(void)
             }
         }
     }
-    /* Grace countdown; once it expires, silence beacons on host. */
     if (beacon_grace) {
         if (--beacon_grace == 0) {
-            local_start = false;
+            local_start = false; /* silence 'S' once control underway */
         }
     }
 
-    /* 2: Pending control frame, with optional payload */
-    if (tx_repeats) {
-        if (++ctrl_div >= TX_PERIOD_MS) {
-            ctrl_div = 0;
+    /* 2) Non-blocking TX (one byte per poll) */
+    if (tx_repeats && ++ctrl_div >= TX_PERIOD_MS) {
+        ctrl_div = 0;
+
+        if (tx_phase == TX_SEND_CODE) {
             if (ir_uart_write_ready_p()) {
                 ir_uart_putc(tx_code);
-                if (tx_code == IR_CODE_CSTEP ||
-                    tx_code == IR_CODE_COUNTVAL ||
-                    tx_code == IR_CODE_END) {
-                    while (!ir_uart_write_ready_p()) {
-                        /* wait for payload slot */
+                tx_phase = code_has_payload(tx_code) ? TX_SEND_PAYLOAD : TX_SEND_CODE;
+                if (tx_phase == TX_SEND_CODE) {
+                    if (--tx_repeats == 0) {
+                        tx_code = 0;
+                        tx_phase = TX_IDLE;
                     }
-                    ir_uart_putc((char)tx_payload);
                 }
-                tx_repeats--;
+            }
+        } else if (tx_phase == TX_SEND_PAYLOAD) {
+            if (ir_uart_write_ready_p()) {
+                ir_uart_putc((char)tx_payload);
+                if (--tx_repeats == 0) {
+                    tx_code = 0;
+                    tx_phase = TX_IDLE;
+                } else {
+                    tx_phase = TX_SEND_CODE;
+                }
             }
         }
     }
 
-    /* 3) RX: drain FIFO, payload-aware FSM */
+    /* 3) RX with tiny payload FSM */
     while (ir_uart_read_ready_p()) {
         int16_t v = ir_uart_getc();
         if (v < 0) {
-            break;          
+            break;
         }
         uint8_t ch = (uint8_t)v;
 
-        /* Consume pending payload if any */
-        if (rx_state == RX_WAIT_D) { 
-            ev_cstep_val = ch; 
-            ev_cstep = true; 
-            rx_state = RX_IDLE; 
-            continue; 
-        }
-        if (rx_state == RX_WAIT_V) { 
-            ev_count_on  = ch; 
-            ev_countval = true; 
-            rx_state = RX_IDLE; 
-            continue; 
-        }
-        if (rx_state == RX_WAIT_E) { 
-            ev_end_res = (char)ch; 
-            ev_end = true; 
-            rx_state = RX_IDLE; 
-            continue; 
-        }
+        /* Pending payload? */
+        if (rx_state == RX_WAIT_D) { ev_cstep_val = ch; ev_cstep = true; rx_state = RX_IDLE; continue; }
+        if (rx_state == RX_WAIT_V) { ev_count_on  = ch; ev_countval = true; rx_state = RX_IDLE; continue; }
+        if (rx_state == RX_WAIT_E) { ev_end_res   = (char)ch; ev_end = true; rx_state = RX_IDLE; continue; }
+        if (rx_state == RX_WAIT_M) { unpack_paint(ch, &ev_px, &ev_py, &ev_pon); ev_paint = true; rx_state = RX_IDLE; continue; }
 
-        /* Interpret header code */
+        /* Header byte */
         switch (ch) {
-            case IR_CODE_START: {
-                peer_start = true;
-            } break;
-
-            case IR_CODE_CSTEP: {
-                peer_start = true;
-                stop_beacons();
-                rx_state = RX_WAIT_D;        /* expect 1 payload byte */
-            } break;
-
-            case IR_CODE_PLAY: {
-                peer_start = true;
-                stop_beacons();
-                ev_play = true;
-            } break;
-
-            case IR_CODE_ENDREQ: {
-                peer_start = true;
-                stop_beacons();
-                ev_endreq = true;
-            } break;
-
-            case IR_CODE_COUNTVAL: {
-                peer_start = true;
-                stop_beacons();
-                rx_state = RX_WAIT_V;        /* expect 1 payload byte */
-            } break;
-
-            case IR_CODE_END: {
-                peer_start = true;
-                stop_beacons();
-                rx_state = RX_WAIT_E;        /* expect 1 payload byte */
-            } break;
-
-            default: {
-                /* ignore noise */
-            } break;   
+            case IR_CODE_START:    peer_start = true;                                         break;
+            case IR_CODE_CSTEP:    peer_start = true; stop_beacons(); rx_state = RX_WAIT_D;   break;
+            case IR_CODE_PLAY:     peer_start = true; stop_beacons(); ev_play   = true;       break;
+            case IR_CODE_ENDREQ:   peer_start = true; stop_beacons(); ev_endreq = true;       break;
+            case IR_CODE_COUNTVAL: peer_start = true; stop_beacons(); rx_state = RX_WAIT_V;   break;
+            case IR_CODE_END:      peer_start = true; stop_beacons(); rx_state = RX_WAIT_E;   break;
+            case IR_CODE_PAINT:    peer_start = true; stop_beacons(); rx_state = RX_WAIT_M;   break;
+            default: /* noise */   break;
         }
     }
 }

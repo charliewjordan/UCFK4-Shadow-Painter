@@ -1,7 +1,6 @@
 /* File: field.c */
 /* Authers: Naya Ghazzoul and Charles Jordan */
-/* Date: 12th October 2025 */
-/* Descr: Stores the board state and provides helpers to read, write, count, and format columns */
+/* Descr: Board storage and helpers */
 
 #include "field.h"
 
@@ -14,9 +13,15 @@ static inline bool in_bounds(uint8_t x, uint8_t y)
 
 void field_clear(void)
 {
+    field_fill(false);
+}
+
+void field_fill(bool on)
+{
+    uint8_t v = on ? 1u : 0u;
     for (uint8_t x = 0; x < W; x++) {
         for (uint8_t y = 0; y < H; y++) {
-            cells[x][y] = 0;
+            cells[x][y] = v;
         }
     }
 }
@@ -32,7 +37,6 @@ bool field_get(uint8_t x, uint8_t y)
 {
     return in_bounds(x, y) ? (cells[x][y] != 0) : false;
 }
-
 
 uint8_t field_count_on(void)
 {
@@ -66,7 +70,7 @@ uint8_t field_checkerboard_column(uint8_t col)
     }
     uint8_t pat = 0;
     for (uint8_t y = 0; y < H; y++) {
-        if (((col + y) & 1u) == 0) { /* (x+y) even */
+        if (((col + y) & 1u) == 0) {
             pat |= (1u << y);
         }
     }
