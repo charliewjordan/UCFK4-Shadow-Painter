@@ -1,6 +1,6 @@
 /* File: display.h  */
 /* Authers: Naya Ghazzoul and Charles Jordan */
-/* Date: 14th October 2025 */
+/* Date: 16th October 2025 */
 /* Descr: Draws to the LED matrix. Shows the countdown, gameplay, drumroll, and result screen */
 
 #ifndef DISPLAY_H

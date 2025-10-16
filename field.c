@@ -1,7 +1,7 @@
 /* File: field.c */
 /* Authers: Naya Ghazzoul and Charles Jordan */
-/* Date: 15th October 2025 */
-/* Descr: Board storage and helpers */
+/* Date: 16th October 2025 */
+/* Descr: Handles the pixels during the game*/ 
 
 #include "field.h"
 

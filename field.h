@@ -1,6 +1,6 @@
 /* File: field.h */
 /* Authers: Naya Ghazzoul and Charles Jordan */
-/* Date: 15th October 2025 */
+/* Date: 16th October 2025 */
 /* Descr: Board storage and helpers */
 
 #ifndef FIELD_H
@@ -11,13 +11,12 @@
 
 void     field_clear(void);
 void     field_set(uint8_t x, uint8_t y, bool on);
+void     field_fill(bool on);
 bool     field_get(uint8_t x, uint8_t y);
 uint8_t  field_count_on(void);
-
 uint8_t  field_build_column(uint8_t col);
-uint8_t  field_checkerboard_column(uint8_t col);
 
-/* Set all cells to the same state (true=ON, false=OFF) */
-void     field_fill(bool on);
+/* Checkerboard column pattern (used on tie) */
+uint8_t  field_checkerboard_column(uint8_t col);
 
 #endif

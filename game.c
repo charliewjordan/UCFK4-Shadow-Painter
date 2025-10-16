@@ -1,6 +1,6 @@
 /* File: game.c*/
 /* Authers: Naya Ghazzoul and Charles Jordan */
-/* Date: 15th October 2025 */
+/* Date: 16th October 2025 */
 /* Descr: Game loop and phases (sync, countdown, play, drumroll, reveal) */
 
 #include "config.h"
@@ -51,7 +51,7 @@ static uint8_t phase = 0;
 static uint8_t cstep = 255;  /* 3,2,1,0 (0='G'); 255 unset */
 static uint32_t cstep_t0 = 0;    /* 1 Hz step timer */
 static uint32_t cstep_repeat_t0 = 0;    /* host rebroadcast timer */
-
+static uint32_t endreq_first_ms = 0;
 
 
 static inline bool ms_since(uint32_t t0, uint32_t ms) 
@@ -187,16 +187,16 @@ static inline void reveal_from_code(char code)
 static void handle_inputs_play_move(void)
 {
     if (navswitch_push_event_p(NAVSWITCH_NORTH)) {
-        player_claim_and_move(0, -1);
+        player_paint_and_move(0, -1);
     }
     if (navswitch_push_event_p(NAVSWITCH_SOUTH)) {
-        player_claim_and_move(0, +1);
+        player_paint_and_move(0, +1);
     }
     if (navswitch_push_event_p(NAVSWITCH_WEST)) {
-        player_claim_and_move(-1, 0);
+        player_paint_and_move(-1, 0);
     }
     if (navswitch_push_event_p(NAVSWITCH_EAST)) {
-        player_claim_and_move(+1, 0);
+        player_paint_and_move(+1, 0);
     }
 }
 
@@ -214,11 +214,21 @@ static void handle_inputs_play_mirror_paint(void)
 static inline void draw_column_for_mode(uint8_t col)
 {
     switch (mode) {
-        case MODE_SYNC:      display_draw_sync_col(col, ticks); break;
-        case MODE_COUNTDOWN: display_draw_countdown_col(col, (cstep <= 3u) ? cstep : 3u); break;
-        case MODE_PLAY:      display_draw_play_col(col, ticks, BLINK_MS); break;
-        case MODE_DRUMROLL:  display_draw_drumroll_col(col, ticks - mode_start_ms, DRUM_BLINK_MS); break;
-        case MODE_REVEAL:    display_draw_reveal_col(col, reveal_hold_on, reveal_tie); break;
+        case MODE_SYNC: {
+            display_draw_sync_col(col, ticks); 
+        } break;  
+        case MODE_COUNTDOWN: {
+            display_draw_countdown_col(col, (cstep <= 3u) ? cstep : 3u); 
+        } break;  
+        case MODE_PLAY: {
+            display_draw_play_col(col, ticks, BLINK_MS);
+        } break;  
+        case MODE_DRUMROLL: {
+            display_draw_drumroll_col(col, ticks - mode_start_ms, DRUM_BLINK_MS); 
+        } break;
+        case MODE_REVEAL: {
+            display_draw_reveal_col(col, reveal_hold_on, reveal_tie); 
+        } break;
     }
 }
 
@@ -235,6 +245,7 @@ int main(void)
     led_off_reset();
     start_sync(false);
 
+    /* Hosts ON-count cached while waiting for guest */
     uint8_t leader_on_cached = 0;
 
     for (;;) {
@@ -266,7 +277,6 @@ int main(void)
 
         if (mode == MODE_SYNC) {
             if (is_leader) {
-                /* Host: wait until either board signalled start, then push '3' */
                 if (irlink_should_start()) {
                     cstep = 3;
                     cstep_t0 = ticks;
@@ -275,7 +285,6 @@ int main(void)
                     start_countdown();
                 }
             } else {
-                /* Guest: accept step immediately (even if 'S' wasn't seen) */
                 uint8_t s;
                 if (irlink_recv_cstep_p(&s)) {
                     cstep = s;
@@ -287,12 +296,10 @@ int main(void)
 
         } else if (mode == MODE_COUNTDOWN) {
             if (is_leader) {
-                /* Re-broadcast current step to pull guest out of SYNC */
                 if (ms_since(cstep_repeat_t0, COUNTDOWN_RESEND_MS)) {
                     cstep_repeat_t0 = ticks;
                     irlink_send_cstep(cstep);
                 }
-                /* Step every second; on Go send PLAY */
                 if (ms_since(cstep_t0, 1000u)) {
                     cstep_t0 = ticks;
                     if (cstep > 0) {
@@ -318,8 +325,6 @@ int main(void)
             handle_inputs_play_move();
             handle_inputs_play_mirror_paint();
             led_play_timer();
-
-            /* Apply any mirror-paint from peer */
             uint8_t x, y;
             bool on;
             while (irlink_recv_paint_p(&x, &y, &on)) {
@@ -327,7 +332,6 @@ int main(void)
                     field_set(x, y, on ? 1 : 0);
                 }
             }
-
             if (is_leader) {
                 if (ms_since(mode_start_ms, GAME_MS)) {
                     leader_on_cached = field_count_on();
@@ -336,9 +340,14 @@ int main(void)
                 }
             } else {
                 if (irlink_recv_endreq_p()) {
-                    uint8_t guest_on = field_count_on();
-                    irlink_send_countval(guest_on);
-                    start_drumroll();
+                   if (endreq_first_ms && (ticks - endreq_first_ms) < ENDREQ_DOUBLE_WINDOW_MS) {
+                       uint8_t guest_on = field_count_on();
+                       irlink_send_countval(guest_on);
+                      start_drumroll();
+                      endreq_first_ms = 0;
+                   } else {
+                       endreq_first_ms = ticks;
+                    }
                 }
             }
 

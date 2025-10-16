@@ -1,6 +1,6 @@
 /* File: display.c  */
 /* Authers: Naya Ghazzoul and Charles Jordan */
-/* Date: 14th October 2025 */
+/* Date: 16th October 2025 */
 /* Descr: Draws to the LED matrix. Shows the countdown, gameplay, drumroll, and result screen */
 
 #include "display.h"
@@ -13,23 +13,35 @@
 
 static const font_t* FONT = &font5x7_1;
 
-#define SYNC_ROW   3
-#define SYNC_COL0  0u
-#define SYNC_COL1  2u
-#define SYNC_COL2  4u
+#define SYNC_ROW  3
+#define SYNC_COL0 0u
+#define SYNC_COL1 2u
+#define SYNC_COL2 4u
 
+/* Map a countdown step to the font character */
 static inline char char_for_step(uint8_t step)
 {
     switch (step) {
-        case 3: return '3';
-        case 2: return '2';
-        case 1: return '1';
-        case 0: return 'G';
-        default: return ' ';
+        case 3: {
+            return '3';            
+        }
+        case 2: {
+            return '2';           
+        }
+        case 1: {
+            return '1';
+        }
+        case 0: {
+            return 'G';
+        }
+        
+        default: {
+            return ' ';
+        }
     }
 }
 
-/* Builds a column pattern for a font character */
+/* Builds a column bitmap for a font char for each column */
 static inline uint8_t font_column(char ch, uint8_t col)
 {
     uint8_t pat = 0;
@@ -62,6 +74,7 @@ void display_blank_all(void)
     }
 }
 
+/* Combine the field column with player  */
 void display_draw_play_col(uint8_t col, uint32_t ticks, uint32_t blink_ms)
 {
     uint8_t pat = field_build_column(col);
@@ -96,17 +109,24 @@ void display_draw_reveal_col(uint8_t col, bool hold_on, bool tie)
     display_column(tie ? field_checkerboard_column(col) : (hold_on ? 0x7F : 0x00), col);
 }
 
+/* Elipses progress indicator in the centre row */
 void display_draw_sync_col(uint8_t col, uint32_t ticks)
 {
     uint8_t stage = (uint8_t)((ticks / SYNC_STEP_MS) % 4u);
     uint8_t pat = 0;
 
     if (stage == 0) {
-        if (col == SYNC_COL0) { pat = (1u << SYNC_ROW); }
+        if (col == SYNC_COL0) { 
+            pat = (1u << SYNC_ROW); 
+        }
     } else if (stage == 1) {
-        if (col == SYNC_COL0 || col == SYNC_COL1) { pat = (1u << SYNC_ROW); }
+        if (col == SYNC_COL0 || col == SYNC_COL1) { 
+            pat = (1u << SYNC_ROW); 
+        }
     } else if (stage == 2) {
-        if (col == SYNC_COL0 || col == SYNC_COL1 || col == SYNC_COL2) { pat = (1u << SYNC_ROW); }
+        if (col == SYNC_COL0 || col == SYNC_COL1 || col == SYNC_COL2) { 
+            pat = (1u << SYNC_ROW); 
+        }
     } else {
         pat = 0;
     }
